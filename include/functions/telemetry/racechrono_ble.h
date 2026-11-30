@@ -12,3 +12,7 @@ bool racechronoBleBacklog();
 // Offers an unmodified chassis CAN frame to the RaceChrono filter. This call is
 // non-blocking and performs no BLE work on the CAN task/core.
 void racechronoBleSubmitChassisFrame(const twai_message_t& frame);
+
+// The four decoded packets (0xFFFF0001-0004, layouts in docs/RACECHRONO_BLE.md)
+// as RaceChrono would get them. Used by the ESP-NOW forwarder.
+void racechronoBuildDecoded(uint32_t pids[4], uint8_t data[4][8]);

@@ -18,6 +18,7 @@
 #include "functions/storage/storage.h"
 #include "functions/storage/filelog.h"
 #include "functions/core/boot_history.h"
+#include "functions/telemetry/espnow_link.h"
 #if OH_ENABLE_WEB
 #include "functions/web/web.h"
 #include "functions/net/update.h"
@@ -460,6 +461,7 @@ void loop() {
   }
 #endif
   mmiLinkTick();
+  espnowLinkTick();
   bootHistoryTick();
   delay(10);
 }

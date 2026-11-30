@@ -170,7 +170,10 @@ final class BLEApi: NSObject, ObservableObject {
     private func startScan() {
         guard central.state == .poweredOn else { return }
         state = .scanning
-        central.scanForPeripherals(withServices: [Self.advertisedService])
+        // Firmware v1.1.25+ advertises the API service. Older firmware only
+        // advertised 0x1FF8, which the powertrain logger board now also uses
+        // for RaceChrono, so a 0x1FF8-only device is accepted only by name.
+        central.scanForPeripherals(withServices: [Self.apiService, Self.advertisedService])
     }
 }
 
@@ -187,8 +190,11 @@ extension BLEApi: CBCentralManagerDelegate {
 
     nonisolated func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                                     advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        let uuids = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? ""
+        let isOpenHaldex = uuids.contains(BLEApi.apiService) || name.hasPrefix("OpenHaldex")
         Task { @MainActor in
-            guard self.peripheral == nil else { return }
+            guard self.peripheral == nil, isOpenHaldex else { return }
             central.stopScan()
             self.peripheral = peripheral
             self.deviceName = peripheral.name ?? "OpenHaldex"

@@ -13,9 +13,20 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
+// OH_ENABLE_RC_BLE=0 drops the RaceChrono DIY service (0x1FF8): another
+// board (the powertrain logger) is then the RaceChrono device and gets these
+// values over ESP-NOW (espnow_link.cpp). NimBLE, the server and the app API
+// stay up either way.
+#ifndef OH_ENABLE_RC_BLE
+#define OH_ENABLE_RC_BLE 1
+#endif
+
 namespace {
 
 constexpr char kDeviceName[] = "OpenHaldex-RC";
+// Advertised so the app finds this board by its API service, not by 0x1FF8
+// (which the powertrain board advertises for RaceChrono).
+constexpr char kApiServiceUuid[] = "4f480001-0000-4c44-8000-4f70656e4844";
 constexpr uint16_t kRaceChronoServiceUuid = 0x1FF8;
 constexpr uint16_t kCanDataCharacteristicUuid = 0x0001;
 constexpr uint16_t kCanFilterCharacteristicUuid = 0x0002;
@@ -189,8 +200,10 @@ void queuePacket(uint32_t pid, const uint8_t* data, uint8_t length) {
   (void)xQueueSend(g_packet_queue, &packet, 0);
 }
 
-void queueDecodedTelemetry() {
-  uint8_t payload[8] = {};
+// Builds the four decoded packets (0xFFFF0001-0004). Shared by the RaceChrono
+// notify path and the ESP-NOW forwarder.
+void buildDecoded(uint8_t out[4][8]) {
+  uint8_t* payload = out[0];
   const uint16_t speed_x100 = (uint16_t)min((uint32_t)received_vehicle_speed * 100UL, 65535UL);
   const uint16_t rpm = received_vehicle_rpm;
   const float pedal = constrain(received_pedal_value, 0.0f, 100.0f);
@@ -204,13 +217,13 @@ void queueDecodedTelemetry() {
   payload[5] = (uint8_t)constrain((int)lroundf(lock_target), 0, 100);
   payload[6] = (uint8_t)constrain((int)received_haldex_engagement, 0, 100);
   payload[7] = (uint8_t)openhaldexEffectiveMode();
-  queuePacket(kOpenHaldexTelemetryPid, payload, sizeof(payload));
 
   // 0xFFFF0002 (big-endian, for RaceChrono equations):
   //  0-1 steering angle, 0.1 deg, signed    2-3 brake pressure, 0.1 bar, signed
   //  4-5 Haldex clutch temp C, signed (0x7FFF = not yet read)
   //  6 gear   7 flags: bit0 ABS, bit1 ESP, bit2 EDS, bit3 reverse
-  uint8_t chassis[8] = {};
+  uint8_t* chassis = out[1];
+  memset(chassis, 0, 8);
   const int16_t steering = received_steering_angle_decidegrees;
   const int16_t brake = received_brake_pressure_decibar;
   const int16_t clutch = received_haldex_clutch_temp_valid ? received_haldex_clutch_temp_c : (int16_t)0x7FFF;
@@ -223,21 +236,19 @@ void queueDecodedTelemetry() {
   chassis[6] = received_gear_number;
   chassis[7] = (received_abs_active ? 0x01 : 0) | (received_esp_active ? 0x02 : 0) | (received_eds_active ? 0x04 : 0) |
                (received_reverse_active ? 0x08 : 0);
-  queuePacket(kOpenHaldexChassisPid, chassis, sizeof(chassis));
 
   // 0xFFFF0003: four wheel speeds, uint16 big-endian, 0.01 km/h each.
-  uint8_t wheels[8];
+  uint8_t* wheels = out[2];
   for (int i = 0; i < 4; i++) {
     wheels[i * 2] = (uint8_t)(received_wheel_speed_centi[i] >> 8);
     wheels[i * 2 + 1] = (uint8_t)received_wheel_speed_centi[i];
   }
-  queuePacket(kOpenHaldexWheelPid, wheels, sizeof(wheels));
 
   // 0xFFFF0004: engine. 0-3 coolant / oil / intake air / gearbox temp,
   // degC + 40 (u8). 4 boost, 0.02 bar (u8, gauge). 5 oil pressure, 0.1 bar
   // (u8). 6-7 gearbox input torque Nm, int16 big-endian (DSG only).
   auto temp40 = [](int16_t c) { return (uint8_t)constrain((int)c + 40, 0, 255); };
-  uint8_t engine[8];
+  uint8_t* engine = out[3];
   engine[0] = temp40(received_coolant_temp_c);
   engine[1] = temp40(received_oil_temp_c);
   engine[2] = temp40(received_intake_air_temp_c);
@@ -247,7 +258,15 @@ void queueDecodedTelemetry() {
   const int16_t torque = received_engine_torque_nm;
   engine[6] = (uint8_t)((uint16_t)torque >> 8);
   engine[7] = (uint8_t)torque;
-  queuePacket(kOpenHaldexEnginePid, engine, sizeof(engine));
+}
+
+constexpr uint32_t kDecodedPids[4] = {kOpenHaldexTelemetryPid, kOpenHaldexChassisPid, kOpenHaldexWheelPid,
+                                      kOpenHaldexEnginePid};
+
+void queueDecodedTelemetry() {
+  uint8_t out[4][8];
+  buildDecoded(out);
+  for (int i = 0; i < 4; i++) queuePacket(kDecodedPids[i], out[i], 8);
 }
 
 // Returns the subscriber count after the change.
@@ -421,6 +440,7 @@ bool initializeBleServer() {
   }
   server->setCallbacks(&g_server_callbacks, false);
 
+#if OH_ENABLE_RC_BLE
   setBleBootPhase(BleBootPhase::CreatingService, "Creating RaceChrono service");
   NimBLEService* service = server->createService(NimBLEUUID(kRaceChronoServiceUuid));
   if (!service) {
@@ -440,6 +460,7 @@ bool initializeBleServer() {
   // Characteristic callbacks are never owned/deleted by NimBLE 2.x.
   filter_characteristic->setCallbacks(&g_filter_callbacks);
   g_can_data_characteristic->setCallbacks(&g_can_data_callbacks);
+#endif
 
   // The app's JSON API shares this server. Not fatal if it fails: RaceChrono
   // telemetry still works.
@@ -451,19 +472,33 @@ bool initializeBleServer() {
     LOG_ERROR("racechrono", "Unable to create BLE advertiser");
     return false;
   }
-  advertising->addServiceUUID(NimBLEUUID(kRaceChronoServiceUuid));
+  // Advertising packet (31 bytes max): flags 3 + API UUID 18 (+ 0x1FF8 4) =
+  // 21/25 bytes. The name goes in the scan response so it never overflows.
+  NimBLEAdvertisementData adv;
+  adv.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+#if OH_ENABLE_RC_BLE
+  adv.addServiceUUID(NimBLEUUID(kRaceChronoServiceUuid));
+#endif
+  adv.addServiceUUID(NimBLEUUID(kApiServiceUuid));
+  NimBLEAdvertisementData scan;
+  scan.setName(kDeviceName);
   advertising->enableScanResponse(true);
-  advertising->setName(kDeviceName);
+  if (!advertising->setAdvertisementData(adv) || !advertising->setScanResponseData(scan)) {
+    LOG_ERROR("racechrono", "Unable to set BLE advertising data");
+    return false;
+  }
   if (!advertising->start()) {
     LOG_ERROR("racechrono", "Unable to start BLE advertising");
     return false;
   }
 
+#if OH_ENABLE_RC_BLE
   setBleBootPhase(BleBootPhase::StartingTelemetryTask, "Starting telemetry task");
   if (xTaskCreatePinnedToCore(telemetryTask, "racechronoBle", 4096, nullptr, 2, nullptr, OH_APP_TASK_CORE) != pdPASS) {
     LOG_ERROR("racechrono", "Unable to start BLE telemetry task");
     return false;
   }
+#endif
   return true;
 }
 
@@ -526,6 +561,11 @@ void racechronoBleInit() {
 
 bool racechronoBleBacklog() {
   return g_client_connected && g_packet_queue && uxQueueMessagesWaiting(g_packet_queue) > 0;
+}
+
+void racechronoBuildDecoded(uint32_t pids[4], uint8_t data[4][8]) {
+  buildDecoded(data);
+  for (int i = 0; i < 4; i++) pids[i] = kDecodedPids[i];
 }
 
 void racechronoBleSubmitChassisFrame(const twai_message_t& frame) {

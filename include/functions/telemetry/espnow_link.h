@@ -1,0 +1,14 @@
+#pragma once
+
+// One-way ESP-NOW broadcast of the decoded telemetry (RaceChrono pseudo-PIDs
+// 0xFFFF0001-0004) to the powertrain logger board, which merges them with its
+// own engine values and is the RaceChrono device. Never receives anything.
+//
+// Packet "OHT1", little-endian header:
+//   0 char[4] "OHT1"   4 u8 version (1)   5 u8 entry count N (<= 8)
+//   6 u16 seq          8 u32 sender uptime ms
+//   12 + 13*i: u32 PID (LE), u8 length, u8 data[8] (RaceChrono payload bytes)
+// Broadcast to FF:FF:FF:FF:FF:FF on the current Wi-Fi channel (the MMI
+// hotspot's while joined) at 50 Hz. Needs the Wi-Fi radio on; starts itself
+// once it is.
+void espnowLinkTick();  // from loop()

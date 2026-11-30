@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.24",
-  "notes": "OpenHaldex-S3 v1.1.24 (one-board-ble): bigger bleApi + NimBLE host stacks (app-connect resets), boot history records app connect + stack minima",
+  "version": "v1.1.25",
+  "notes": "OpenHaldex-S3 v1.1.25 (one-board-ble): ESP-NOW OHT1 forwarder, OH_ENABLE_RC_BLE switch, advertises the API service",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }
