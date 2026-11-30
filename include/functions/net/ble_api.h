@@ -15,3 +15,5 @@ class NimBLEServer;
 // Requests are handled one at a time, in order.
 bool bleApiAttach(NimBLEServer* server);
 void bleApiOnDisconnect(unsigned short conn_handle);
+// Number of app connections subscribed to the live status (0 = app not connected).
+int bleApiLiveSubscribers();

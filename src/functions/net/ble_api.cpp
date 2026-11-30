@@ -29,7 +29,10 @@ constexpr int kMbufReserve = 6;
 constexpr uint8_t kFlagFirst = 0x01;
 constexpr uint8_t kFlagLast = 0x02;
 constexpr size_t kMaxRequestBytes = 16 * 1024;
-constexpr uint32_t kTaskStackBytes = 6144;
+// /api/status (big JsonDocument + String building) plus the 513-byte notify
+// buffer run on this task. 6 KB was the suspect for resets when the app
+// connects right after boot (car start); 8 KB leaves margin.
+constexpr uint32_t kTaskStackBytes = 8192;
 constexpr int kNotifyRetries = 100;
 
 struct PendingRequest {
@@ -266,6 +269,8 @@ void apiTask(void* arg) {
 }
 
 }  // namespace
+
+int bleApiLiveSubscribers() { return g_live_subscribers; }
 
 bool bleApiAttach(NimBLEServer* server) {
   if (!server || g_request_queue) {

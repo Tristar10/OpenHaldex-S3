@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.23",
-  "notes": "OpenHaldex-S3 v1.1.23 (one-board-ble): launch detector + 0-100 timer (live status, MMI ch 25/26)",
+  "version": "v1.1.24",
+  "notes": "OpenHaldex-S3 v1.1.24 (one-board-ble): bigger bleApi + NimBLE host stacks (app-connect resets), boot history records app connect + stack minima",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

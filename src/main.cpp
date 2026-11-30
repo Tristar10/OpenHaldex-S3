@@ -438,7 +438,7 @@ static void memDiagTick() {
   static uint32_t last_stack_ms = 0;
   if (millis() - last_stack_ms >= 30000) {
     last_stack_ms = millis();
-    static const char* const kTasks[] = {"bleApi", "racechronoBle", "writeEEP", "wifiStaMaintain"};
+    static const char* const kTasks[] = {"bleApi", "nimble_host", "racechronoBle", "writeEEP", "wifiStaMaintain"};
     for (const char* name : kTasks) {
       TaskHandle_t h = xTaskGetHandle(name);
       if (h) {

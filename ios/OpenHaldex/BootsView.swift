@@ -62,7 +62,15 @@ struct BootsView: View {
         if b["prevHaldex"].boolValue { on.append("Haldex CAN") }
         if b["prevWifi"].boolValue { on.append("Wi-Fi") }
         if b["prevMmi"].boolValue { on.append("MMI link") }
+        if b["prevApp"].boolValue {
+            let since = b["prevAppSinceS"].intValue
+            let up = b["prevUptimeS"].intValue
+            on.append(since > 0 && up >= since ? "app connected \(up - since) s before" : "app connected")
+        }
         parts.append(on.isEmpty ? "nothing active" : on.joined(separator: ", "))
+        if !b["prevApiStack"].isNull || !b["prevHostStack"].isNull {
+            parts.append("stack left: API \(b["prevApiStack"].intValue) B, BLE host \(b["prevHostStack"].intValue) B")
+        }
         return parts.joined(separator: " · ")
     }
 
