@@ -249,6 +249,7 @@ struct EngineStatus: Equatable {
         case 7: "N"
         case 8: "D"
         case 9: "S"
+        case 14: "M"  // Tiptronic gate (DQ381 DID 0x3808 via TT-Engine OBD)
         default: nil
         }
         if letter == "R" || gearRaw == 8 { return "R" }

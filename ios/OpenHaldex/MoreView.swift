@@ -219,6 +219,9 @@ struct LogFileView: View {
 
 struct WifiView: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var engine: EngineLink
+    @State private var alsoEngine = true
+    @State private var engineWifi = JSON(nil)
     @State private var ssid = ""
     @State private var password = ""
     @State private var staEnabled = true
@@ -232,20 +235,36 @@ struct WifiView: View {
                 TextField("Hotspot name (SSID)", text: $ssid)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("Password (leave blank to keep)", text: $password)
+                if engine.apiReady {
+                    Toggle("Also set on TT-Engine", isOn: $alsoEngine)
+                }
                 Button("Save") {
                     var body: [String: Any] = ["ssid": ssid, "staEnabled": staEnabled]
                     if !password.isEmpty { body["password"] = password }
-                    model.perform("Wi-Fi saved") { try await model.post("/api/wifi", body) }
+                    // TT-Engine needs the password every time (it is never read back).
+                    let pushEngine = alsoEngine && engine.apiReady && staEnabled && !ssid.isEmpty && !password.isEmpty
+                    let engineBody: [String: Any] = ["ssid": ssid, "pass": password, "target": ""]
+                    model.perform(pushEngine ? "Wi-Fi saved on both boards" : "Wi-Fi saved") {
+                        try await model.post("/api/wifi", body)
+                        if pushEngine { _ = try await engine.call("POST", "/api/wifi", body: engineBody) }
+                    }
                     password = ""
                 }
             } footer: {
-                Text("The controller joins the MMI's hotspot to feed the custom gauges.")
+                Text(engine.apiReady
+                     ? "The controller joins the MMI's hotspot to feed the custom gauges. With the switch on, the same name and password go to the TT-Engine board over Bluetooth (type the password to send it)."
+                     : "The controller joins the MMI's hotspot to feed the custom gauges.")
             }
             ThemedSection("Hotspot") {
                 ValueRow("Joined", net["staConnected"].boolValue ? net["staSsid"].stringValue : "no")
                 if net["staConnected"].boolValue {
                     ValueRow("Signal", "\(net["staRssi"].intValue) dBm")
                     ValueRow("IP", net["staIp"].stringValue)
+                }
+                if engine.state == .ready {
+                    let m = engineWifi["mmi"].dict.isEmpty ? engineWifi : engineWifi["mmi"]
+                    ValueRow("TT-Engine joined", m["staConnected"].boolValue ? m["ssid"].stringValue : (m["ssid"].stringValue.isEmpty ? "not set" : "no"))
+                    ValueRow("TT-Engine head unit link", m["linked"].boolValue ? "up" : "down")
                 }
             }
             Section {
@@ -290,6 +309,7 @@ struct WifiView: View {
         .task {
             while !Task.isCancelled {
                 if let j = try? await model.get("/api/network") { net = j }
+                if engine.apiReady, let j = try? await engine.get("/api/wifi") { engineWifi = j }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }

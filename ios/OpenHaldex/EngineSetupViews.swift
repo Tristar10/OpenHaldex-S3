@@ -26,10 +26,10 @@ struct EngineWifiView: View {
                 Text("Stored on the TT-Engine board. The name is filled in from the OpenHaldex controller when it knows one; the password is never read back from either board, so type it here.")
             }
             ThemedSection("Cockpit link") {
-                ValueRow("Hotspot", wifi["ssid"].stringValue.isEmpty ? "not set" : wifi["ssid"].stringValue)
-                ValueRow("Joined", wifi["staConnected"].boolValue ? "yes" : "no")
-                ValueRow("Head unit link", wifi["linked"].boolValue ? "up" : "down")
-                ForEach(extraKeys, id: \.self) { k in ValueRow(k, wifi[k].display) }
+                ValueRow("Hotspot", mmi["ssid"].stringValue.isEmpty ? "not set" : mmi["ssid"].stringValue)
+                ValueRow("Joined", mmi["staConnected"].boolValue ? "yes" : "no")
+                ValueRow("Head unit link", mmi["linked"].boolValue ? "up" : "down")
+                ForEach(extraKeys, id: \.self) { k in ValueRow(k, mmi[k].display) }
             }
         }
         .navigationTitle("TT-Engine hotspot")
@@ -38,15 +38,18 @@ struct EngineWifiView: View {
             while !Task.isCancelled {
                 if let j = try? await engine.get("/api/wifi") {
                     wifi = j
-                    if ssid.isEmpty { ssid = j["ssid"].stringValue }
+                    if ssid.isEmpty { ssid = (j["mmi"].dict.isEmpty ? j : j["mmi"])["ssid"].stringValue }
                 }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
     }
 
+    /// Firmware v0.1.15 nests the link status under "mmi"; older builds had it at the top.
+    private var mmi: JSON { wifi["mmi"].dict.isEmpty ? wifi : wifi["mmi"] }
+
     private var extraKeys: [String] {
-        wifi.keys.filter { !["ssid", "staConnected", "linked", "pass", "password"].contains($0) && wifi[$0].dict.isEmpty }
+        mmi.keys.filter { !["ssid", "staConnected", "linked", "pass", "password"].contains($0) && mmi[$0].dict.isEmpty }
     }
 
     private func save() {
@@ -257,7 +260,7 @@ struct EngineEventsView: View {
             if n == 8 { return "R" }
         }
         if key == "ge_selector", let n = v.int {
-            let names = [5: "P", 6: "R", 7: "N", 8: "D", 9: "S"]
+            let names = [5: "P", 6: "R", 7: "N", 8: "D", 9: "S", 14: "M"]
             if let s = names[n] { return "\(s)(\(n))" }
         }
         return v.display
