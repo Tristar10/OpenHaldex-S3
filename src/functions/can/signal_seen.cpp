@@ -13,6 +13,7 @@ const SignalSeenEntry kEntries[] = {
   {"ESP_21", ESP_21, 0, "ABS / ESP / EDS active, vehicle speed"},
   {"ESP_05", ESP_05, 0, "Brake pressure"},
   {"LWI_01", LWI_01, 0, "Steering angle"},
+  {"GETRIEBE_11", GETRIEBE_11, 0, "Gear and selector (S tronic)"},
   {"GETRIEBE_12", GETRIEBE_12, 0, "DSG input torque"},
   {"GETRIEBE_14", GETRIEBE_14, 0, "Gearbox temp, DSG launch control"},
   {"GATEWAY_72", GATEWAY_72, 0, "Reverse"},

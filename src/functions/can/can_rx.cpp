@@ -472,7 +472,11 @@ void parseCAN_chs(void* arg) {
             // MO_Istgang: byte1 low nibble. MO_Oeldruck: byte2, scale 0.04 Bar.
             // Raw >= 248 is the "no reading" value: the TT's EA888 sends a
             // constant 248 (9.92 bar) engine off and at idle. -1 = invalid.
-            received_gear_number = rx_msg_chs().data[1] & 0x0F;
+            // On S tronic cars (8S TT) MO_Istgang is always 0; GETRIEBE_11
+            // carries the real gear, so only fall back to MO_Istgang without it.
+            if (last_getriebe11_ms == 0 || (millis() - last_getriebe11_ms) > 1000) {
+              received_gear_number = rx_msg_chs().data[1] & 0x0F;
+            }
             const uint8_t oil_raw = rx_msg_chs().data[2];
             received_oil_pressure_decibar = (oil_raw >= 248) ? -1 : (int16_t)lroundf(oil_raw * 0.04f * 10.0f);
           }
@@ -577,6 +581,17 @@ void parseCAN_chs(void* arg) {
           if (haldexGeneration == 5) {
             const uint16_t raw = (uint16_t)(rx_msg_chs().data[6] | ((rx_msg_chs().data[7] & 0x03) << 8));
             received_engine_torque_nm = (int16_t)raw - 509;
+          }
+          break;
+
+        case GETRIEBE_11:
+          // GE_Fahrstufe: start bit 42, 4 bits (5 P, 6 R, 7 N, 8 D, 9 S, 0 between).
+          // GE_Zielgang: start bit 60, 4 bits (0 P/N, 1-7, 8 R). Verified on the
+          // 8S TT powertrain bus; only used if the gateway routes it to us.
+          if (haldexGeneration == 5) {
+            received_gear_selector = (rx_msg_chs().data[5] >> 2) & 0x0F;
+            received_gear_number = rx_msg_chs().data[7] >> 4;
+            last_getriebe11_ms = millis() | 1;
           }
           break;
 

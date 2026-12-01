@@ -127,6 +127,10 @@ struct EngineSniffView: View {
             } footer: {
                 Text("The TT-Engine board records every frame on its powertrain bus for \(seconds) s. Live engine values pause while it listens.")
             }
+            let stats = result.keys.filter { result[$0].dict.isEmpty && result[$0].array.isEmpty }
+            if !stats.isEmpty {
+                ThemedSection("Bus") { ForEach(stats, id: \.self) { k in ValueRow(k, result[k].display) } }
+            }
             if !rows.isEmpty {
                 ThemedSection("\(rows.count) CAN IDs") {
                     ForEach(rows.indices, id: \.self) { i in row(rows[i]) }
@@ -197,7 +201,7 @@ struct EngineEventsView: View {
                 Button("Clear log and min/max", role: .destructive) { confirmClear = true }
                     .disabled(!engine.apiReady)
             } footer: {
-                Text("gear = MO_Istgang · ge_selector = GE_Fahrstufe (5 P, 6 R, 7 N, 8 D, 9 S) · ge_target_gear = GE_Zielgang · mo_target_gear = MO_Sollgang · mo_gear_pos = MO_Gangposition · kl15 = ignition")
+                Text("gear = GE_Zielgang (0 P/N, 1-7, 8 R) · ge_selector = GE_Fahrstufe (5 P, 6 R, 7 N, 8 D, 9 S) · mo_actual_gear = MO_Istgang · mo_target_gear = MO_Sollgang · mo_gear_pos = MO_Gangposition · kl15 = ignition")
             }
             ThemedSection("Newest first") {
                 TimelineView(.periodic(from: .now, by: 1)) { tl in
@@ -248,6 +252,10 @@ struct EngineEventsView: View {
     }
 
     private func label(_ key: String, _ v: JSON) -> String {
+        if key == "gear", let n = v.int {
+            if n == 0 { return "P/N" }
+            if n == 8 { return "R" }
+        }
         if key == "ge_selector", let n = v.int {
             let names = [5: "P", 6: "R", 7: "N", 8: "D", 9: "S"]
             if let s = names[n] { return "\(s)(\(n))" }

@@ -226,7 +226,30 @@ struct EngineStatus: Equatable {
     var boostMbar: Int?
     var mapRelMbar: Int?
     var pedalPct: Double?
+    /// GE_Zielgang: 0 P/N, 1-7, 8 R (TT-Engine v0.1.5+; MO_Istgang before).
     var gearRaw: Int?
+    /// GE_Fahrstufe: 5 P, 6 R, 7 N, 8 D, 9 S (byte 24, v0.1.5+).
+    var selector: Int?
+
+    /// "D3", "S2", "R", "P", "N"; nil when nothing is known.
+    var gearText: String? {
+        let letter: String? = switch selector {
+        case 5: "P"
+        case 6: "R"
+        case 7: "N"
+        case 8: "D"
+        case 9: "S"
+        default: nil
+        }
+        if letter == "R" || gearRaw == 8 { return "R" }
+        if let letter {
+            if letter == "P" || letter == "N" { return letter }
+            if let g = gearRaw, (1...7).contains(g) { return letter + String(g) }
+            return letter
+        }
+        guard let g = gearRaw else { return nil }
+        return g == 0 ? "P/N" : String(g)
+    }
     var coolantC: Int?
     var oilC: Int?
     var intakeC: Int?
@@ -269,6 +292,7 @@ struct EngineStatus: Equatable {
         framesPerSec = u16(18)
         rpmAgeMs = u16(20)
         uptimeS = u16(22)
+        if b.count >= 25 { selector = u8(24) }
     }
 
     static var sample: EngineStatus {
@@ -276,7 +300,7 @@ struct EngineStatus: Equatable {
         s.powertrainFresh = true; s.espNowLink = true; s.cockpitLink = true
         s.ignitionOn = true; s.ignitionKnown = true
         s.rpm = 3450; s.torqueNm = 312; s.torqueReqNm = 330
-        s.boostMbar = 1240; s.mapRelMbar = 2240; s.pedalPct = 72.5; s.gearRaw = 3
+        s.boostMbar = 1240; s.mapRelMbar = 2240; s.pedalPct = 72.5; s.gearRaw = 3; s.selector = 8
         s.coolantC = 91; s.oilC = 104; s.intakeC = 34; s.oilPressureBar = 3.8
         s.framesPerSec = 412; s.rpmAgeMs = 12; s.uptimeS = 1834
         return s

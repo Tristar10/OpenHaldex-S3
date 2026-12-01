@@ -49,7 +49,7 @@ enum : uint16_t {
   CH_HALDEX_REQ = 10,    // % (OpenHaldex lock target)
   CH_HALDEX_ACT = 11,    // % (reported engagement)
   CH_MODE = 12,          // openhaldex mode number
-  CH_GEAR = 13,          // raw gear nibble
+  CH_GEAR = 13,          // GE_Zielgang: 0 P/N, 1-7, 8 R (MO_Istgang fallback)
   CH_TRANS = 16,         // degC, DSG sump
   CH_OIL_PRESS = 18,     // bar
   CH_CLUTCH_TEMP = 19,   // degC, Haldex clutch (UDS, ~2 s)
@@ -60,6 +60,7 @@ enum : uint16_t {
   CH_DSG_LAUNCH = 24,    // 1 = DSG launch control active (GETRIEBE_14 GE_LaunchControl)
   CH_LAUNCH_STATE = 25,  // board launch detector: 0 idle, 1 armed, 2 running, 3 done, 4 aborted
   CH_LAUNCH_TIME = 26,   // s: running time, or the 0-100 km/h result when done
+  CH_SELECTOR = 31,      // GE_Fahrstufe: 5 P, 6 R, 7 N, 8 D, 9 S (only while GETRIEBE_11 is fresh)
   CH_UPTIME = 60,        // s
   CH_RSSI = 61,          // dBm
   CH_SENT = 62,
@@ -188,6 +189,9 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   len = addValue(buf, len, count, CH_HALDEX_ACT, received_haldex_engagement);
   len = addValue(buf, len, count, CH_MODE, (float)(int)openhaldexEffectiveMode());
   len = addValue(buf, len, count, CH_GEAR, received_gear_number);
+  if (last_getriebe11_ms != 0 && (millis() - last_getriebe11_ms) < 1000) {
+    len = addValue(buf, len, count, CH_SELECTOR, received_gear_selector);
+  }
   len = addValue(buf, len, count, CH_TRANS, received_trans_temp_c);
   if (received_oil_pressure_decibar >= 0) {
     len = addValue(buf, len, count, CH_OIL_PRESS, received_oil_pressure_decibar / 10.0f);

@@ -104,13 +104,14 @@ u16, received u32, lost u32, head-unit uptime ms u32.
 | 10 | Haldex lock target % | `lock_target` |
 | 11 | Haldex actual % | `received_haldex_engagement` |
 | 12 | OpenHaldex mode | `openhaldexEffectiveMode()` |
-| 13 | gear (raw nibble) | `received_gear_number` |
+| 13 | gear: 0 P/N, 1-7, 8 R (GETRIEBE_11 GE_Zielgang; MO_Istgang fallback, always 0 on S tronic) | `received_gear_number` |
 | 16 | DSG sump degC | `received_trans_temp_c` |
 | 18 | oil pressure bar | `received_oil_pressure_decibar` / 10; omitted while MO_Oeldruck raw >= 248 (no reading) |
 | 19 | Haldex clutch degC (only once valid) | `received_haldex_clutch_temp_c` |
 | 20 | steering angle deg (right = +, left = −) | `received_steering_angle_decidegrees` / 10 |
 | 21 | brake pressure bar | `received_brake_pressure_decibar` / 10 |
 | 22 | active preset id (255 = none) | `presetsActiveId()`, see [PRESETS.md](PRESETS.md) |
+| 31 | gear selector: 5 P, 6 R, 7 N, 8 D, 9 S (only while GETRIEBE_11 is fresh) | `received_gear_selector` |
 | 60 | OpenHaldex uptime s | |
 | 61 | STA RSSI dBm | |
 | 62 | datagrams sent | |

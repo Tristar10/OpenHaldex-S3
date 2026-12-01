@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.26",
-  "notes": "OpenHaldex-S3 v1.1.26 (one-board-ble): ignore MO_Oeldruck no-reading (raw >= 248) and MO_Ladedruck raw 0",
+  "version": "v1.1.27",
+  "notes": "OpenHaldex-S3 v1.1.27 (one-board-ble): gear and selector from GETRIEBE_11 (S tronic), cockpit ch 31",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

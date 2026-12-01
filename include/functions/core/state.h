@@ -126,7 +126,9 @@ extern int16_t received_oil_temp_c;
 extern int16_t received_coolant_temp_c;
 extern int16_t received_trans_temp_c;
 extern bool received_dsg_launch_active;  // GETRIEBE_14 GE_LaunchControl
-extern uint8_t received_gear_number;
+extern uint8_t received_gear_number;    // GE_Zielgang (0 P/N, 1-7, 8 R), else MO_Istgang
+extern uint8_t received_gear_selector;  // GE_Fahrstufe 5 P/6 R/7 N/8 D/9 S, 0xFF = not seen
+extern uint32_t last_getriebe11_ms;     // 0 = GETRIEBE_11 never seen
 extern int16_t received_oil_pressure_decibar;  // -1 = no reading (MO_Oeldruck raw >= 248)
 extern bool received_abs_active;
 extern bool received_esp_active;

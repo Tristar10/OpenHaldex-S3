@@ -37,7 +37,8 @@ struct EngineView: View {
                 }
                 ThemedSection("Driver") {
                     ValueRow("Pedal", s.pedalPct.map { String(format: "%.1f %%", $0) } ?? "—")
-                    ValueRow("Gear (raw)", s.gearRaw.map(String.init) ?? "—")
+                    ValueRow("Gear", s.gearText ?? "—")
+                    ValueRow("Gear / selector (raw)", "\(s.gearRaw.map(String.init) ?? "—") / \(s.selector.map(String.init) ?? "—")")
                 }
                 ThemedSection("Board") {
                     flag("Ignition", s.ignitionKnown ? (s.ignitionOn ? "On" : "Off") : "Not on this bus", s.ignitionOn)
@@ -101,6 +102,7 @@ struct EngineCard: View {
                 big(status.boostMbar.map { String(format: "%+.2f", Double($0) / 1000) } ?? "—", "BOOST BAR",
                     (status.boostMbar ?? 0) > 0 ? Theme.cyan : Theme.ice)
                 big(status.torqueNm.map(String.init) ?? "—", "TORQUE NM", Theme.pink)
+                big(status.gearText ?? "—", "GEAR", Theme.cyan)
             }
             HStack {
                 small(status.coolantC, "COOLANT")
