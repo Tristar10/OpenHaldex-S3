@@ -12,10 +12,15 @@ final class EngineLink: NSObject, ObservableObject {
 
     nonisolated static let service = CBUUID(string: "4f480101-0000-4c44-8000-4f70656e4844")
     nonisolated static let liveChar = CBUUID(string: "4f480104-0000-4c44-8000-4f70656e4844")
+    /// JSON API (v0.1.3+), same framing as the OpenHaldex board's ble_api.
+    nonisolated static let rxChar = CBUUID(string: "4f480102-0000-4c44-8000-4f70656e4844")
+    nonisolated static let txChar = CBUUID(string: "4f480103-0000-4c44-8000-4f70656e4844")
 
     @Published private(set) var state: LinkState = .off
     @Published private(set) var status: EngineStatus?
     @Published private(set) var deviceName = ""
+    /// The board's JSON API is reachable (firmware v0.1.3+).
+    @Published private(set) var apiReady = false
 
     /// Fresh powertrain data, if any (nil when disconnected or stale).
     var fresh: EngineStatus? {
@@ -26,6 +31,27 @@ final class EngineLink: NSObject, ObservableObject {
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
+    private var rx: CBCharacteristic?
+    private let pipe = BLEJsonPipe()
+
+    // MARK: JSON API
+
+    func call(_ method: String, _ path: String, query: [String: String] = [:], body: Any? = nil,
+              timeout: TimeInterval = 20) async throws -> JSON {
+        if Self.demo != nil { return Self.demoResponse(path) }
+        guard apiReady, let p = peripheral, let rx else {
+            throw BLEApi.ApiError(message: state == .ready ? "TT-Engine firmware has no API (v0.1.3+ needed)" : "TT-Engine not connected")
+        }
+        let (code, data) = try await pipe.request(p, write: rx, method: method, path: path, query: query,
+                                                  body: body, timeout: timeout)
+        let json = JSON(data: data)
+        guard (200..<300).contains(code) else {
+            throw BLEApi.ApiError(message: "HTTP \(code) \(json["error"].string ?? String(decoding: data, as: UTF8.self))")
+        }
+        return json
+    }
+
+    func get(_ path: String) async throws -> JSON { try await call("GET", path) }
 
     override init() {
         super.init()
@@ -63,6 +89,9 @@ final class EngineLink: NSObject, ObservableObject {
 
     private func lost() {
         peripheral = nil
+        rx = nil
+        apiReady = false
+        pipe.failAll("Disconnected")
         status = nil
         state = .off
         start()
@@ -109,22 +138,76 @@ extension EngineLink: CBCentralManagerDelegate {
 extension EngineLink: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard let s = peripheral.services?.first(where: { $0.uuid == EngineLink.service }) else { return }
-        peripheral.discoverCharacteristics([EngineLink.liveChar], for: s)
+        peripheral.discoverCharacteristics([EngineLink.liveChar, EngineLink.rxChar, EngineLink.txChar], for: s)
     }
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
                                 error: Error?) {
-        guard let c = service.characteristics?.first(where: { $0.uuid == EngineLink.liveChar }) else { return }
-        peripheral.readValue(for: c)
-        peripheral.setNotifyValue(true, for: c)
-        Task { @MainActor in self.state = .ready }
+        let chars = service.characteristics ?? []
+        Task { @MainActor in
+            for c in chars {
+                if c.uuid == Self.liveChar { peripheral.readValue(for: c); peripheral.setNotifyValue(true, for: c) }
+                if c.uuid == Self.rxChar { self.rx = c }
+                if c.uuid == Self.txChar { peripheral.setNotifyValue(true, for: c) }
+            }
+            self.state = .ready
+        }
+    }
+
+    nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
+                                error: Error?) {
+        Task { @MainActor in
+            if characteristic.uuid == Self.txChar, characteristic.isNotifying, self.rx != nil { self.apiReady = true }
+        }
     }
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
                                 error: Error?) {
-        guard characteristic.uuid == EngineLink.liveChar, let d = characteristic.value else { return }
+        guard let d = characteristic.value else { return }
+        if characteristic.uuid == EngineLink.txChar {
+            Task { @MainActor in self.pipe.handleFragment(d) }
+            return
+        }
+        guard characteristic.uuid == EngineLink.liveChar else { return }
         let s = EngineStatus(d)
         Task { @MainActor in if let s { self.status = s } }
+    }
+}
+
+extension EngineLink {
+    /// Canned API replies for `-demoEngine 1`.
+    static func demoResponse(_ path: String) -> JSON {
+        switch path {
+        case "/api/status":
+            return JSON(["version": "v0.1.3", "heap": 142000,
+                         "can": ["ready": true, "framesPerSec": 412],
+                         "openhaldex": ["linked": true, "channel": 6, "packets": 18234, "lost": 12, "maxGapMs": 80],
+                         "power": ["ignitionSource": "ZAS_Kl_15", "heldBy": "ignition", "sleepCount": 3, "wakeCause": "can"],
+                         "mmi": ["ssid": "MMI-Hotspot", "staConnected": true, "linked": true, "rttMs": 9,
+                                 "huRx": 9120, "huLost": 2, "channelsInLast": 9]])
+        case "/api/live":
+            return JSON(["values": ["rpm": 3450, "boost_mbar": 1240, "torque_nm": 312, "coolant_c": 91, "gear": 3],
+                         "ageMs": ["rpm": 12, "boost_mbar": 20, "torque_nm": 12, "coolant_c": 480, "gear": 15],
+                         "min": ["rpm": 760, "boost_mbar": -620, "torque_nm": -45, "coolant_c": 22, "gear": 0],
+                         "max": ["rpm": 6680, "boost_mbar": 1610, "torque_nm": 398, "coolant_c": 96, "gear": 6]])
+        case "/api/events":
+            return JSON(["total": 41, "uptimeMs": 600_000, "events": [
+                ["ms": 540_000, "key": "kl15", "to": 1],
+                ["ms": 560_000, "key": "ge_selector", "from": 5, "to": 8],
+                ["ms": 590_000, "key": "gear", "from": 1, "to": 2],
+                ["ms": 598_000, "key": "gear", "from": 2, "to": 3],
+            ]])
+        case "/api/wifi":
+            return JSON(["ssid": "MMI-Hotspot", "staConnected": true, "linked": true])
+        case "/api/sniff":
+            return JSON(["seconds": 15, "ids": [
+                ["id": 0x107, "hz": 50.0, "data": "00 03 F8 00 80 3A 00 00"],
+                ["id": 0x0FD, "hz": 100.0, "data": "12 34 56 78 9A BC DE F0"],
+                ["id": 0x3C0, "hz": 10.0, "data": "00 00 03 00"],
+            ]])
+        default:
+            return JSON(["ok": true])
+        }
     }
 }
 

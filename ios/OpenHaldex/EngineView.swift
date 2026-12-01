@@ -53,7 +53,17 @@ struct EngineView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            Section { Button("Reconnect") { engine.reconnect() } }
+            ThemedSection("TT-Engine board") {
+                NavigationLink { EngineWifiView() } label: { Label("Cockpit hotspot", systemImage: "wifi") }
+                NavigationLink { EngineLiveView() } label: { Label("Live values (min/max)", systemImage: "gauge.with.dots.needle.67percent") }
+                NavigationLink { EngineEventsView() } label: { Label("Signal events", systemImage: "list.bullet.rectangle") }
+                NavigationLink { EngineSniffView() } label: { Label("Listen 15 s", systemImage: "antenna.radiowaves.left.and.right") }
+                NavigationLink { EngineStatusView() } label: { Label("Board status", systemImage: "info.circle") }
+                if engine.state == .ready && !engine.apiReady {
+                    Text("This TT-Engine firmware has no settings API (v0.1.3+ needed).").font(.footnote).foregroundStyle(.orange)
+                }
+                Button("Reconnect") { engine.reconnect() }
+            }
         }
         .navigationTitle("Engine")
     }
