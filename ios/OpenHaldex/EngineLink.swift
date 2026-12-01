@@ -265,6 +265,11 @@ struct EngineStatus: Equatable {
     var oilC: Int?
     var intakeC: Int?
     var oilPressureBar: Double?
+    /// Estimated crank power from the ECU's actual torque: hp = Nm × rpm / 7121.
+    var estHp: Int? {
+        guard let t = torqueNm, let r = rpm, t > 0 else { return rpm == nil || torqueNm == nil ? nil : 0 }
+        return Int((Double(t) * Double(r) / 7121).rounded())
+    }
     var framesPerSec: Int?
     var rpmAgeMs: Int?
     var uptimeS: Int?

@@ -5,6 +5,7 @@ struct EngineView: View {
     @EnvironmentObject var engine: EngineLink
 
     private var s: EngineStatus? { engine.status }
+    @State private var peakHp = 0
 
     var body: some View {
         ThemedList {
@@ -24,11 +25,12 @@ struct EngineView: View {
                 ThemedSection("Torque") {
                     ValueRow("Actual", nm(s.torqueNm))
                     ValueRow("Requested", nm(s.torqueReqNm))
+                    ValueRow("Estimated power", s.estHp.map { "\($0) hp (\(Int((Double($0) * 1.01387).rounded())) PS)" } ?? "—")
+                    ValueRow("Peak this session", peakHp > 0 ? "\(peakHp) hp" : "—")
                 }
                 ThemedSection("Pressures") {
                     ValueRow("Boost", s.boostMbar.map { String(format: "%+.2f bar", Double($0) / 1000) } ?? "—")
                     ValueRow("Relative MAP", s.mapRelMbar.map { "\($0) mbar" } ?? "—")
-                    ValueRow("Oil pressure", s.oilPressureBar.map { String(format: "%.1f bar", $0) } ?? "—")
                 }
                 ThemedSection("Temperatures") {
                     ValueRow("Coolant", deg(s.coolantC))
@@ -74,6 +76,9 @@ struct EngineView: View {
             }
         }
         .navigationTitle("Engine")
+        .onChange(of: engine.status?.estHp) { _, hp in
+            if let hp, engine.status?.powertrainFresh == true { peakHp = max(peakHp, hp) }
+        }
     }
 
     private var stateText: String {
@@ -116,9 +121,9 @@ struct EngineCard: View {
                 small(status.oilC, "OIL")
                 small(status.intakeC, "INTAKE")
                 VStack(spacing: 2) {
-                    Text(status.oilPressureBar.map { String(format: "%.1f", $0) } ?? "—")
-                        .font(.callout.monospacedDigit().weight(.bold))
-                    Text("OIL BAR").font(.caption2.bold()).tracking(1).foregroundStyle(.secondary)
+                    Text(status.estHp.map(String.init) ?? "—")
+                        .font(.callout.monospacedDigit().weight(.bold)).foregroundStyle(Theme.pink)
+                    Text("EST HP").font(.caption2.bold()).tracking(1).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
             }

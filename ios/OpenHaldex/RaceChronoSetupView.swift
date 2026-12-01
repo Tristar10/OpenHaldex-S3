@@ -51,7 +51,6 @@ struct RaceChronoSetupView: View {
             Channel(name: "Intake air temp", unit: "°C", equation: "C - 40"),
             Channel(name: "Gearbox temp", unit: "°C", equation: "D - 40"),
             Channel(name: "Boost", unit: "bar", equation: "E * 0.02"),
-            Channel(name: "Oil pressure", unit: "bar", equation: "F / 10.0"),
             Channel(name: "Gearbox input torque (DSG)", unit: "Nm", equation: "bytesToInt(raw, 6, 2)"),
         ]),
     ]
