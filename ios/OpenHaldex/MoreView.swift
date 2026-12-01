@@ -3,10 +3,12 @@ import SwiftUI
 struct MoreView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var api: BLEApi
+    @EnvironmentObject var engine: EngineLink
 
     var body: some View {
         NavigationStack {
             ThemedList {
+                NavigationLink { EngineView() } label: { Label("Engine (TT-Engine)", systemImage: "engine.combustion") }
                 NavigationLink { SignalsView() } label: { Label("Signals seen", systemImage: "checklist") }
                 NavigationLink { BootsView() } label: { Label("Boot history", systemImage: "arrow.clockwise.circle") }
                 NavigationLink("CAN View") { CanView() }
@@ -16,6 +18,7 @@ struct MoreView: View {
                 ThemedSection("Connection") {
                     HStack { Text("Controller"); Spacer(); ConnectionBadge() }
                     Button("Reconnect") { api.reconnect() }
+                    HStack { Text("TT-Engine"); Spacer(); Text(engine.state == .ready ? engine.deviceName : "Not connected").foregroundStyle(.secondary) }
                 }
                 ThemedSection("About") {
                     ValueRow("Firmware", model.status["version"].stringValue)

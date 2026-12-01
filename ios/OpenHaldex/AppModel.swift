@@ -7,6 +7,8 @@ import SwiftUI
 @MainActor
 final class AppModel: ObservableObject {
     let api = BLEApi()
+    /// Optional TT-Engine powertrain board (second BLE peripheral).
+    let engine = EngineLink()
     @Published private(set) var status = JSON(nil)
     @Published private(set) var lastError: String?
     @Published var toast: String?

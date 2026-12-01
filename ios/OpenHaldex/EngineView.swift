@@ -1,0 +1,127 @@
+import SwiftUI
+
+/// Live powertrain data from the TT-Engine board (separate BLE peripheral).
+struct EngineView: View {
+    @EnvironmentObject var engine: EngineLink
+
+    private var s: EngineStatus? { engine.status }
+
+    var body: some View {
+        ThemedList {
+            Section {
+                HStack {
+                    Text("TT-Engine board")
+                    Spacer()
+                    Text(stateText).foregroundStyle(engine.state == .ready ? Theme.cyan : .secondary)
+                }
+                if engine.state == .ready, let s, !s.powertrainFresh {
+                    Text("Connected, but no fresh powertrain frames. Check the board's CAN tap.")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
+            }
+            if let s {
+                Section { EngineCard(status: s) }
+                ThemedSection("Torque") {
+                    ValueRow("Actual", nm(s.torqueNm))
+                    ValueRow("Requested", nm(s.torqueReqNm))
+                }
+                ThemedSection("Pressures") {
+                    ValueRow("Boost", s.boostMbar.map { String(format: "%+.2f bar", Double($0) / 1000) } ?? "—")
+                    ValueRow("Relative MAP", s.mapRelMbar.map { "\($0) mbar" } ?? "—")
+                    ValueRow("Oil pressure", s.oilPressureBar.map { String(format: "%.1f bar", $0) } ?? "—")
+                }
+                ThemedSection("Temperatures") {
+                    ValueRow("Coolant", deg(s.coolantC))
+                    ValueRow("Oil", deg(s.oilC))
+                    ValueRow("Intake", deg(s.intakeC))
+                }
+                ThemedSection("Driver") {
+                    ValueRow("Pedal", s.pedalPct.map { String(format: "%.1f %%", $0) } ?? "—")
+                    ValueRow("Gear (raw)", s.gearRaw.map(String.init) ?? "—")
+                }
+                ThemedSection("Board") {
+                    flag("Ignition", s.ignitionKnown ? (s.ignitionOn ? "On" : "Off") : "Not on this bus", s.ignitionOn)
+                    flag("OpenHaldex ESP-NOW", s.espNowLink ? "Receiving" : "No data", s.espNowLink)
+                    flag("Cockpit (MMI)", s.cockpitLink ? "Linked" : "Not linked", s.cockpitLink)
+                    ValueRow("Powertrain frames/s", s.framesPerSec.map(String.init) ?? "—")
+                    ValueRow("RPM frame age", s.rpmAgeMs.map { "\($0) ms" } ?? "—")
+                    ValueRow("Uptime", s.uptimeS.map { "\($0 / 60) min \($0 % 60) s" } ?? "—")
+                }
+            } else {
+                Section {
+                    Text("The app looks for the TT-Engine powertrain board alongside the OpenHaldex controller. It can share the link with RaceChrono.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Section { Button("Reconnect") { engine.reconnect() } }
+        }
+        .navigationTitle("Engine")
+    }
+
+    private var stateText: String {
+        switch engine.state {
+        case .off: "Bluetooth off"
+        case .scanning: "Searching…"
+        case .connecting: "Connecting…"
+        case .ready: engine.deviceName
+        }
+    }
+
+    private func nm(_ v: Int?) -> String { v.map { "\($0) Nm" } ?? "—" }
+    private func deg(_ v: Int?) -> String { v.map { "\($0) °C" } ?? "—" }
+
+    private func flag(_ label: String, _ value: String, _ ok: Bool) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            Circle().fill(ok ? Theme.cyan : Color.white.opacity(0.2)).frame(width: 8, height: 8)
+            Text(value).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Compact gauge row: RPM, boost, torque, then the three temperatures.
+struct EngineCard: View {
+    let status: EngineStatus
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                big(status.rpm.map(String.init) ?? "—", "RPM", Theme.ice)
+                big(status.boostMbar.map { String(format: "%+.2f", Double($0) / 1000) } ?? "—", "BOOST BAR",
+                    (status.boostMbar ?? 0) > 0 ? Theme.cyan : Theme.ice)
+                big(status.torqueNm.map(String.init) ?? "—", "TORQUE NM", Theme.pink)
+            }
+            HStack {
+                small(status.coolantC, "COOLANT")
+                small(status.oilC, "OIL")
+                small(status.intakeC, "INTAKE")
+                VStack(spacing: 2) {
+                    Text(status.oilPressureBar.map { String(format: "%.1f", $0) } ?? "—")
+                        .font(.callout.monospacedDigit().weight(.bold))
+                    Text("OIL BAR").font(.caption2.bold()).tracking(1).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.vertical, 6)
+        .opacity(status.powertrainFresh ? 1 : 0.45)
+    }
+
+    private func big(_ v: String, _ l: String, _ c: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(v).font(.system(size: 30, weight: .heavy, design: .rounded).monospacedDigit()).foregroundStyle(c)
+                .minimumScaleFactor(0.6).lineLimit(1)
+            Text(l).font(.caption2.bold()).tracking(1).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func small(_ v: Int?, _ l: String) -> some View {
+        VStack(spacing: 2) {
+            Text(v.map { "\($0)°" } ?? "—").font(.callout.monospacedDigit().weight(.bold))
+            Text(l).font(.caption2.bold()).tracking(1).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}

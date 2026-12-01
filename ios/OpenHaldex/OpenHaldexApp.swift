@@ -10,6 +10,7 @@ struct OpenHaldexApp: App {
             RootView()
                 .environmentObject(model)
                 .environmentObject(model.api)
+                .environmentObject(model.engine)
                 .environmentObject(presets)
                 .preferredColorScheme(.dark)
         }

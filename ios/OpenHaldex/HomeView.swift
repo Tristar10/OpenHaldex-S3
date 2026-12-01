@@ -6,6 +6,7 @@ struct HomeView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var api: BLEApi
     @EnvironmentObject var presets: PresetStore
+    @EnvironmentObject var engine: EngineLink
     @Environment(\.verticalSizeClass) private var vSize
     @State private var rearBias: Double = 50
     @State private var editingBias = false
@@ -89,7 +90,8 @@ struct HomeView: View {
                           speed: demo == 2 ? 63 : 0, throttle: 100, brakeBar: demo == 1 ? 62 : 0,
                           lock: demo == 1 ? 94 : 100) { launchDismissed = true }
         } else if let live {
-            LaunchOverlay(state: live.launchState, ms: live.launchMs, rpm: live.rpm, speed: live.speedKmh,
+            // TT-Engine reads RPM straight off the powertrain bus; prefer it when fresh.
+            LaunchOverlay(state: live.launchState, ms: live.launchMs, rpm: engine.fresh?.rpm ?? live.rpm, speed: live.speedKmh,
                           throttle: live.throttle, brakeBar: live.brakeBar, lock: live.lockActual) {
                 launchDismissed = true
             }
@@ -103,6 +105,7 @@ struct HomeView: View {
             VStack(spacing: 16) {
                 statusRow
                 PresetBar()
+                if engine.state == .ready, let e = engine.status { engineCard(e) }
                 drivetrain(carHeight: 470)
                 modeStrip
                 ratioCard
@@ -265,6 +268,17 @@ struct HomeView: View {
         case "SPEED", "THROTTLE", "RPM": return "Lock follows the \(modeLabel(mode).lowercased()) curve"
         default: return ""
         }
+    }
+
+    private func engineCard(_ e: EngineStatus) -> some View {
+        NavigationLink { EngineView() } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                SectionTitle("Engine")
+                EngineCard(status: e)
+            }
+            .card()
+        }
+        .buttonStyle(.plain)
     }
 
     private var haldexCard: some View {
