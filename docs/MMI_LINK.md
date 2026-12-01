@@ -100,13 +100,13 @@ u16, received u32, lost u32, head-unit uptime ms u32.
 | 5 | coolant degC | `received_coolant_temp_c` |
 | 6 | oil degC | `received_oil_temp_c` |
 | 7 | intake air degC | `received_intake_air_temp_c` |
-| 8 | boost kPa above atmospheric | `received_vehicle_boost` / 10 |
+| 8 | boost kPa above atmospheric | `received_vehicle_boost` / 10; omitted while MO_Ladedruck raw is 0 (engine off) |
 | 10 | Haldex lock target % | `lock_target` |
 | 11 | Haldex actual % | `received_haldex_engagement` |
 | 12 | OpenHaldex mode | `openhaldexEffectiveMode()` |
 | 13 | gear (raw nibble) | `received_gear_number` |
 | 16 | DSG sump degC | `received_trans_temp_c` |
-| 18 | oil pressure bar | `received_oil_pressure_decibar` / 10 |
+| 18 | oil pressure bar | `received_oil_pressure_decibar` / 10; omitted while MO_Oeldruck raw >= 248 (no reading) |
 | 19 | Haldex clutch degC (only once valid) | `received_haldex_clutch_temp_c` |
 | 20 | steering angle deg (right = +, left = −) | `received_steering_angle_decidegrees` / 10 |
 | 21 | brake pressure bar | `received_brake_pressure_decibar` / 10 |

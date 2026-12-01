@@ -98,6 +98,7 @@ extern float received_pedal_value;
 extern uint16_t received_vehicle_speed;
 extern uint16_t received_vehicle_rpm;
 extern uint16_t received_vehicle_boost;
+extern bool received_vehicle_boost_valid;  // false while MO_Ladedruck reads raw 0
 extern uint8_t haldexGeneration;
 
 // Gen 5 (MQB) per-corner wheel speed, km/h. Populated alongside the averaged
@@ -126,7 +127,7 @@ extern int16_t received_coolant_temp_c;
 extern int16_t received_trans_temp_c;
 extern bool received_dsg_launch_active;  // GETRIEBE_14 GE_LaunchControl
 extern uint8_t received_gear_number;
-extern int16_t received_oil_pressure_decibar;
+extern int16_t received_oil_pressure_decibar;  // -1 = no reading (MO_Oeldruck raw >= 248)
 extern bool received_abs_active;
 extern bool received_esp_active;
 extern bool received_eds_active; // closest available signal to "XDS"; see docs/RACECHRONO_WIFI.md

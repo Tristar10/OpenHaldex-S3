@@ -34,6 +34,7 @@ float received_pedal_value = 0.0f;
 uint16_t received_vehicle_speed = 0;
 uint16_t received_vehicle_rpm = 0;
 uint16_t received_vehicle_boost = 0;
+bool received_vehicle_boost_valid = false;
 uint8_t haldexGeneration = 0;
 
 uint16_t received_wheel_speed_centi[4] = {0, 0, 0, 0};
@@ -52,7 +53,7 @@ int16_t received_coolant_temp_c = 0;
 int16_t received_trans_temp_c = 0;
 bool received_dsg_launch_active = false;
 uint8_t received_gear_number = 0;
-int16_t received_oil_pressure_decibar = 0;
+int16_t received_oil_pressure_decibar = -1;
 bool received_abs_active = false;
 bool received_esp_active = false;
 bool received_eds_active = false;

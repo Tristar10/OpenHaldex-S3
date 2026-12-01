@@ -466,10 +466,15 @@ void parseCAN_chs(void* arg) {
               (uint16_t)(((uint16_t)rx_msg_chs().data[5] << 1) | (rx_msg_chs().data[4] >> 7)) & 0x01FF;
             const int32_t boost_mbar = (int32_t)(mo_ladedruck_raw * 10.0f + 0.5f) - 1000;
             received_vehicle_boost = (boost_mbar > 0) ? (uint16_t)boost_mbar : 0;
+            // Raw 0 (engine off / no reading) is not 0 bar absolute.
+            received_vehicle_boost_valid = mo_ladedruck_raw != 0;
 
             // MO_Istgang: byte1 low nibble. MO_Oeldruck: byte2, scale 0.04 Bar.
+            // Raw >= 248 is the "no reading" value: the TT's EA888 sends a
+            // constant 248 (9.92 bar) engine off and at idle. -1 = invalid.
             received_gear_number = rx_msg_chs().data[1] & 0x0F;
-            received_oil_pressure_decibar = (int16_t)lroundf(rx_msg_chs().data[2] * 0.04f * 10.0f);
+            const uint8_t oil_raw = rx_msg_chs().data[2];
+            received_oil_pressure_decibar = (oil_raw >= 248) ? -1 : (int16_t)lroundf(oil_raw * 0.04f * 10.0f);
           }
           break;
 

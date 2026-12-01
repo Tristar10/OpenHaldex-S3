@@ -65,7 +65,7 @@ size_t buildSentence(char* out, size_t out_size, uint16_t count) {
   const int esp_active = received_esp_active ? 1 : 0;
   const int eds_active = received_eds_active ? 1 : 0;
   const int gear = received_gear_number;
-  const int16_t oil_pressure_decibar = received_oil_pressure_decibar;
+  const int16_t oil_pressure_decibar = max((int16_t)0, received_oil_pressure_decibar);
   const int16_t intake_air_temp = received_intake_air_temp_c;
   const int16_t engine_torque_nm = received_engine_torque_nm;
 

@@ -181,13 +181,17 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   len = addValue(buf, len, count, CH_COOLANT, received_coolant_temp_c);
   len = addValue(buf, len, count, CH_OIL, received_oil_temp_c);
   len = addValue(buf, len, count, CH_IAT, received_intake_air_temp_c);
-  len = addValue(buf, len, count, CH_BOOST, received_vehicle_boost / 10.0f);
+  if (received_vehicle_boost_valid) {
+    len = addValue(buf, len, count, CH_BOOST, received_vehicle_boost / 10.0f);
+  }
   len = addValue(buf, len, count, CH_HALDEX_REQ, lock_target);
   len = addValue(buf, len, count, CH_HALDEX_ACT, received_haldex_engagement);
   len = addValue(buf, len, count, CH_MODE, (float)(int)openhaldexEffectiveMode());
   len = addValue(buf, len, count, CH_GEAR, received_gear_number);
   len = addValue(buf, len, count, CH_TRANS, received_trans_temp_c);
-  len = addValue(buf, len, count, CH_OIL_PRESS, received_oil_pressure_decibar / 10.0f);
+  if (received_oil_pressure_decibar >= 0) {
+    len = addValue(buf, len, count, CH_OIL_PRESS, received_oil_pressure_decibar / 10.0f);
+  }
   if (received_haldex_clutch_temp_valid) {
     len = addValue(buf, len, count, CH_CLUTCH_TEMP, received_haldex_clutch_temp_c);
   }

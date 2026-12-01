@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.25",
-  "notes": "OpenHaldex-S3 v1.1.25 (one-board-ble): ESP-NOW OHT1 forwarder, OH_ENABLE_RC_BLE switch, advertises the API service",
+  "version": "v1.1.26",
+  "notes": "OpenHaldex-S3 v1.1.26 (one-board-ble): ignore MO_Oeldruck no-reading (raw >= 248) and MO_Ladedruck raw 0",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }
