@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.29",
-  "notes": "OpenHaldex-S3 v1.1.29 (one-board-ble): keep OHT1 on the hotspot channel while the hotspot is away",
+  "version": "v1.1.30",
+  "notes": "OpenHaldex-S3 v1.1.30 (one-board-ble): cockpit stream at 50 Hz",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

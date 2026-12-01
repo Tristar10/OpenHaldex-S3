@@ -24,7 +24,7 @@ is decoded twice.
 - Discovery: until the head unit answers, OpenHaldex sends a probe every
   250 ms, each to the next port in the range (a full sweep takes 2.5 s). The
   source port of the first TTA1 ack is kept; TTG1/TTP1/TTR1 then go there
-  only, at 20 Hz. After 3 s without acks it goes back to probing, starting
+  only, at 50 Hz. After 3 s without acks it goes back to probing, starting
   from the port that last answered. With no STA connection it only checks the
   Wi-Fi state every 500 ms. A home router on the STA side sees at most four
   small datagrams a second.
@@ -33,7 +33,7 @@ is decoded twice.
 - After 10 s of unanswered probing, or when the STA connection drops, the
   board closes and reopens its UDP socket.
 - No task of its own: `mmiLinkTick()` runs from `loop()` (loopTask, priority
-  1, about 100 calls a second) and limits itself to 20 Hz. Each call is one
+  1, about 100 calls a second) and limits itself to 50 Hz. Each call is one
   non-blocking UDP send at most, plus draining queued acks; about 200 bytes of
   stack. It only reads the shared values, like the RaceChrono feed, and never
   touches CAN or Haldex control. Cost: about 0.9 KB static RAM and one UDP
