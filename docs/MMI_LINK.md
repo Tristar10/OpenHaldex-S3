@@ -148,3 +148,12 @@ disarming for 1 s while standing, lifting below 20 % throttle for 0.5 s, or
 after 20 s. Channel 25 = state (0 idle, 1 armed, 2 running, 3 done, 4 aborted),
 channel 26 = running time or result in s. The app's live status carries the
 same (bytes 18-26) and plays the launch sequence.
+
+## Head-unit stats (v1.1.28, tt-zoom tele33+)
+
+While the app polls `GET /api/mmi/hu` (within the last 10 s) and the link is
+up, the board sends the 4-byte datagram `TTQ1` to the receiver's port once a
+second. tt-zoom answers with `TTS1` followed by JSON:
+`{"v":1,"up":ms,"port":p,"bad":n,"senders":[{slot,key,ip,port,rx,lost,seq,age,hz,flags}],"ch":[[id,slot,value*1000,age_ms]]}`
+(slot 0 = OpenHaldex, slot 1 = the TT-Engine board). The endpoint returns
+`{"ageMs": n, "hu": <that JSON>}`, or nulls until a reply arrives.

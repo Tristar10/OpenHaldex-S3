@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.27",
-  "notes": "OpenHaldex-S3 v1.1.27 (one-board-ble): gear and selector from GETRIEBE_11 (S tronic), cockpit ch 31",
+  "version": "v1.1.28",
+  "notes": "OpenHaldex-S3 v1.1.28 (one-board-ble): head-unit stats relay (TTQ1/TTS1, /api/mmi/hu)",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

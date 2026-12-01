@@ -1911,6 +1911,32 @@ static void handleMmiTestPost(ApiReq* request, const String& body) {
   sendJson(request, 200, resp);
 }
 
+// Head-unit (tt-zoom) link stats, relayed from its TTS1 reply:
+// {"ageMs": n, "hu": {...}} or {"ageMs": null, "hu": null} until one arrives.
+// The first call starts the 1 Hz query, so poll it.
+static void handleMmiHuGet(ApiReq* request) {
+  char* buf = (char*)malloc(1700);
+  if (!buf) {
+    sendError(request, 503, "no memory");
+    return;
+  }
+  uint32_t age = 0;
+  const size_t n = mmiLinkHeadUnitStats(buf, 1700, age);
+  String out;
+  out.reserve(n + 40);
+  if (n == 0) {
+    out = "{\"ageMs\":null,\"hu\":null}";
+  } else {
+    out = "{\"ageMs\":";
+    out += age;
+    out += ",\"hu\":";
+    out += buf;
+    out += "}";
+  }
+  free(buf);
+  request->send(200, "application/json", out);
+}
+
 // Reset reasons of the last boots, with what the board was doing just before.
 static void handleBootsGet(ApiReq* request) {
   JsonDocument doc;
@@ -2739,6 +2765,7 @@ static const ApiRoute k_api_routes[] = {
   {"/api/signals", false, handleSignalsGet, nullptr},
   {"/api/boots", false, handleBootsGet, nullptr},
   {"/api/mmi/test", true, nullptr, handleMmiTestPost},
+  {"/api/mmi/hu", false, handleMmiHuGet, nullptr},
 #if OH_ENABLE_WEB  // Internet update check (HTTPS/TLS) only exists with the web build.
   {"/api/update", false, handleUpdateGet, nullptr},
   {"/api/update/check", true, handleUpdateCheck, nullptr},

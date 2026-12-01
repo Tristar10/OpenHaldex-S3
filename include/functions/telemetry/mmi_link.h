@@ -43,3 +43,8 @@ struct MmiLinkStats {
 };
 
 void mmiLinkGetStats(MmiLinkStats& out);
+
+// Latest head-unit stats JSON (tt-zoom "TTS1" reply), copied into `out`
+// (NUL-terminated). Returns its length, 0 if none yet or it doesn't fit.
+// Calling it also asks the link to query the head unit (1 Hz for 10 s).
+size_t mmiLinkHeadUnitStats(char* out, size_t cap, uint32_t& age_ms);

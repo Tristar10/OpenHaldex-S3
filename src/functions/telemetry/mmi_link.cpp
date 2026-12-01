@@ -306,18 +306,50 @@ void handleCommand(const uint8_t* in, int n, IPAddress gateway) {
 // the gateway, which is the MMI in the car). Set from /api/wifi "mmiTarget".
 static volatile uint32_t g_target_override = 0;
 
-// Drains queued datagrams from the head unit: "TTA1" acks (echoed seq u16 @4,
+// Head-unit link stats (tt-zoom tele33+): "TTQ1" to the receiver's port gets
+// one "TTS1" + JSON reply. Only queried at 1 Hz while the app asked for it in
+// the last 10 s (/api/mmi/hu), so the car normally never sees the extra traffic.
+constexpr size_t kHuJsonMax = 1600;
+constexpr uint32_t kHuQueryIntervalMs = 1000;
+constexpr uint32_t kHuWantedMs = 10000;
+char g_hu_json[kHuJsonMax + 1];
+size_t g_hu_json_len = 0;
+uint32_t g_hu_json_ms = 0;
+volatile uint32_t g_hu_wanted_ms = 0;
+portMUX_TYPE g_hu_mux = portMUX_INITIALIZER_UNLOCKED;
+uint8_t g_rx_buf[kHuJsonMax + 4];
+
+void sendHuQuery(IPAddress gateway) {
+  if (g_udp.beginPacket(gateway, g_port) == 1) {
+    g_udp.write((const uint8_t*)"TTQ1", 4);
+    g_udp.endPacket();
+  }
+}
+
+// Drains queued datagrams from the head unit: "TTS1" stats replies, "TTA1" acks (echoed seq u16 @4,
 // reserved u16 @6, rx u32 @8, lost u32 @12, head-unit uptime u32 @16) and
 // "TTC1" commands. Anything not from the STA gateway is ignored.
 void readIncoming(IPAddress gateway) {
-  uint8_t in[32];
+  uint8_t* in = g_rx_buf;
   for (;;) {
     const int size = g_udp.parsePacket();
     if (size <= 0) {
       return;
     }
-    const int n = g_udp.read(in, sizeof(in));
+    const int n = g_udp.read(in, sizeof(g_rx_buf));
     if (n < 4 || g_udp.remoteIP() != gateway) {
+      continue;
+    }
+    if (memcmp(in, "TTS1", 4) == 0) {
+      const size_t len = (size_t)n - 4;
+      if (len <= kHuJsonMax) {
+        portENTER_CRITICAL(&g_hu_mux);
+        memcpy(g_hu_json, in + 4, len);
+        g_hu_json[len] = 0;
+        g_hu_json_len = len;
+        g_hu_json_ms = millis() | 1;
+        portEXIT_CRITICAL(&g_hu_mux);
+      }
       continue;
     }
     const uint16_t from_port = g_udp.remotePort();
@@ -470,6 +502,13 @@ void mmiLinkTickImpl() {
     last_catalog_version = presetsCatalogVersion();
   }
 
+  static uint32_t last_hu_query_ms = 0;
+  if (linked && g_hu_wanted_ms != 0 && (int32_t)(now - g_hu_wanted_ms) < (int32_t)kHuWantedMs &&
+      now - last_hu_query_ms >= kHuQueryIntervalMs) {
+    sendHuQuery(gateway);
+    last_hu_query_ms = now;
+  }
+
   // Probing with no answer for a while on this socket: recycle it. Covers a
   // socket left stale by an MMI restart that the STA never noticed.
   if (!linked && (int32_t)(now - g_udp_open_ms) >= (int32_t)kSocketRecycleMs &&
@@ -510,6 +549,20 @@ void mmiLinkGetStats(MmiLinkStats& out) {
   const uint32_t last = g_last_ack_ms;
   portEXIT_CRITICAL(&g_stats_mux);
   out.lastAckAgeMs = last == 0 ? 0 : millis() - last;
+}
+
+size_t mmiLinkHeadUnitStats(char* out, size_t cap, uint32_t& age_ms) {
+  const uint32_t now = millis();
+  g_hu_wanted_ms = now | 1;
+  size_t n = 0;
+  portENTER_CRITICAL(&g_hu_mux);
+  if (g_hu_json_ms != 0 && g_hu_json_len < cap) {
+    memcpy(out, g_hu_json, g_hu_json_len + 1);
+    n = g_hu_json_len;
+    age_ms = now - g_hu_json_ms;
+  }
+  portEXIT_CRITICAL(&g_hu_mux);
+  return n;
 }
 
 void mmiLinkInit() {

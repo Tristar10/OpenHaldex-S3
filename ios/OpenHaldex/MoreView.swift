@@ -256,6 +256,7 @@ struct WifiView: View {
                 ValueRow("Sent / acked", "\(m["sent"].intValue) / \(m["acks"].intValue)")
                 ValueRow("Round trip", "\(m["rttMs"].intValue) ms (max \(m["rttMaxMs"].intValue))")
                 ValueRow("Head unit received / lost", "\(m["huRx"].intValue) / \(m["huLost"].intValue)")
+                NavigationLink { HeadUnitView() } label: { Label("Head unit view (both boards)", systemImage: "car.rear.and.tire.marks") }
                 if m["testMs"].intValue > 0 {
                     Button("Stop test pattern (\(m["testMs"].intValue / 1000) s left)") {
                         model.perform("Test pattern stopped") { try await model.post("/api/mmi/test", ["seconds": 0]) }
