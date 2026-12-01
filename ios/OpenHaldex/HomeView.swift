@@ -7,6 +7,7 @@ struct HomeView: View {
     @EnvironmentObject var api: BLEApi
     @EnvironmentObject var presets: PresetStore
     @EnvironmentObject var engine: EngineLink
+    @EnvironmentObject var logger: DriveLogger
     @Environment(\.verticalSizeClass) private var vSize
     @State private var rearBias: Double = 50
     @State private var editingBias = false
@@ -161,7 +162,21 @@ struct HomeView: View {
 
     /// Connection badge with the status pills beside it.
     private var statusRow: some View {
-        HStack { ConnectionBadge(); Spacer(); statusPills }
+        HStack { ConnectionBadge(); recButton; Spacer(); statusPills }
+    }
+
+    /// One-tap drive log start/stop; details under More → Drive logger.
+    private var recButton: some View {
+        Button { logger.recording ? logger.stop() : logger.start() } label: {
+            HStack(spacing: 4) {
+                Image(systemName: logger.recording ? "stop.circle.fill" : "record.circle")
+                Text(logger.recording ? "REC" : "LOG").font(.caption2.bold()).tracking(1)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .foregroundStyle(logger.recording ? Theme.pink : .secondary)
+            .background(Capsule().stroke(logger.recording ? Theme.pink : Color.white.opacity(0.25)))
+        }
+        .buttonStyle(.plain)
     }
 
     private var statusPills: some View {

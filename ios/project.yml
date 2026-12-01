@@ -6,7 +6,7 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "0.9.5"
+    MARKETING_VERSION: "0.9.6"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: TPJ8J8524S
@@ -23,6 +23,9 @@ targets:
         UILaunchScreen:
           UIImageName: LaunchCar
           UIColorName: LaunchBackground
+        UIBackgroundModes: [bluetooth-central]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tristar.openhaldex

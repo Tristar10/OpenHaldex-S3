@@ -8,11 +8,12 @@ struct MoreView: View {
     var body: some View {
         NavigationStack {
             ThemedList {
+                NavigationLink { LoggerView() } label: { Label("Drive logger", systemImage: "record.circle") }
                 NavigationLink { EngineView() } label: { Label("Engine (TT-Engine)", systemImage: "engine.combustion") }
                 NavigationLink { SignalsView() } label: { Label("Signals seen", systemImage: "checklist") }
                 NavigationLink { BootsView() } label: { Label("Boot history", systemImage: "arrow.clockwise.circle") }
                 NavigationLink("CAN View") { CanView() }
-                NavigationLink("Logs") { LogsView() }
+                NavigationLink("Board logs") { LogsView() }
                 NavigationLink("Wi-Fi (MMI hotspot)") { WifiView() }
                 NavigationLink("RaceChrono setup") { RaceChronoSetupView() }
                 ThemedSection("Connection") {

@@ -14,6 +14,7 @@
 		5C8143FF5D0EA272E30DAC63 /* EngineLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75014F43E7E2D0AA92BA8243 /* EngineLink.swift */; };
 		65CF11DD287AB7A86A9EA2F4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E22EA95A0B10C42AAA04E6E /* Assets.xcassets */; };
 		67EBBAB333255824A6968745 /* MoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D37456D4B1D5321E4046A59 /* MoreView.swift */; };
+		6D01B681D8CE5A53E8AD53A3 /* DriveLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4F756F69038E5D760DB064D /* DriveLogger.swift */; };
 		71E48B8274DBF533138E99EC /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9BA7AFB9124AB403D0C4630 /* Theme.swift */; };
 		73C94EF30438EF3CEA158530 /* LaunchOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 837A6B236729B86F4B0F2620 /* LaunchOverlay.swift */; };
 		7BAA326D201E9FF0E37B9318 /* HeadUnitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CF696F0E49925FD44FD68A3 /* HeadUnitView.swift */; };
@@ -56,6 +57,7 @@
 		CEB99B7A530E9B30895548B4 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		D0B6F2EDE9C2E23DDBE3B35D /* DiagView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagView.swift; sourceTree = "<group>"; };
 		D1D65DD3B99C3DBED619DC3D /* OpenHaldex.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = OpenHaldex.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D4F756F69038E5D760DB064D /* DriveLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveLogger.swift; sourceTree = "<group>"; };
 		D9BA7AFB9124AB403D0C4630 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		E0EAD7102EDB5DC4D14BEF86 /* OpenHaldexApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenHaldexApp.swift; sourceTree = "<group>"; };
 		FC17E41DA31AB55969200CEA /* BLEJsonPipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEJsonPipe.swift; sourceTree = "<group>"; };
@@ -80,6 +82,7 @@
 				FC17E41DA31AB55969200CEA /* BLEJsonPipe.swift */,
 				1E9F05D36C8D8E4F795B8C48 /* BootsView.swift */,
 				D0B6F2EDE9C2E23DDBE3B35D /* DiagView.swift */,
+				D4F756F69038E5D760DB064D /* DriveLogger.swift */,
 				75014F43E7E2D0AA92BA8243 /* EngineLink.swift */,
 				81D5615237ED895DAAE4766A /* EngineSetupViews.swift */,
 				A387278F48E20F877E219446 /* EngineView.swift */,
@@ -188,6 +191,7 @@
 				EBDB2D200ECA9914185CC7B3 /* BLEJsonPipe.swift in Sources */,
 				42EA109682B74C495BD5DB34 /* BootsView.swift in Sources */,
 				F90AFA0F918F458DB7D25D03 /* DiagView.swift in Sources */,
+				6D01B681D8CE5A53E8AD53A3 /* DriveLogger.swift in Sources */,
 				5C8143FF5D0EA272E30DAC63 /* EngineLink.swift in Sources */,
 				9D0F5DFE9CC5A71CEC5F4F5C /* EngineSetupViews.swift in Sources */,
 				DF7F0D61A5022B5E215A2210 /* EngineView.swift in Sources */,
@@ -288,7 +292,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.9.5;
+				MARKETING_VERSION = 0.9.6;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -349,7 +353,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.9.5;
+				MARKETING_VERSION = 0.9.6;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

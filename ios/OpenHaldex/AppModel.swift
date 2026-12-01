@@ -9,12 +9,15 @@ final class AppModel: ObservableObject {
     let api = BLEApi()
     /// Optional TT-Engine powertrain board (second BLE peripheral).
     let engine = EngineLink()
+    /// CSV drive logger over both boards' live data.
+    let logger = DriveLogger()
     @Published private(set) var status = JSON(nil)
     @Published private(set) var lastError: String?
     @Published var toast: String?
     private var pollTask: Task<Void, Never>?
 
     init() {
+        logger.attach(api: api, engine: engine)
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refreshStatus()
