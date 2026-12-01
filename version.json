@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.28",
-  "notes": "OpenHaldex-S3 v1.1.28 (one-board-ble): head-unit stats relay (TTQ1/TTS1, /api/mmi/hu)",
+  "version": "v1.1.29",
+  "notes": "OpenHaldex-S3 v1.1.29 (one-board-ble): keep OHT1 on the hotspot channel while the hotspot is away",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

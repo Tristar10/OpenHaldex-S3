@@ -976,6 +976,7 @@ bool storageGetWifiCreds(String& ssid, String& pass) {
 }
 
 void storageSetWifiCreds(const String& ssid, const String& pass) {
+  if (ssid != pref.getString(WIFI_SSID_KEY, "")) pref.remove("staChan");
   pref.putString(WIFI_SSID_KEY, ssid);
   pref.putString(WIFI_PASS_KEY, pass);
   LOG_INFO("storage", "WiFi credentials updated ssid=%s", ssid.c_str());
@@ -984,6 +985,7 @@ void storageSetWifiCreds(const String& ssid, const String& pass) {
 void storageClearWifiCreds() {
   pref.remove(WIFI_SSID_KEY);
   pref.remove(WIFI_PASS_KEY);
+  pref.remove("staChan");
   LOG_WARN("storage", "WiFi credentials cleared");
 }
 
@@ -995,6 +997,17 @@ bool storageGetWifiStaEnabled() {
 void storageSetWifiStaEnabled(bool enabled) {
   pref.putBool(WIFI_STA_ENABLE_KEY, enabled);
   LOG_INFO("storage", "WiFi STA flag set enabled=%d", enabled ? 1 : 0);
+}
+
+uint8_t storageGetWifiStaChannel() {
+  const uint8_t ch = pref.getUChar("staChan", 0);
+  return (ch >= 1 && ch <= 13) ? ch : 0;
+}
+
+void storageSetWifiStaChannel(uint8_t channel) {
+  if (channel < 1 || channel > 13 || channel == storageGetWifiStaChannel()) return;
+  pref.putUChar("staChan", channel);
+  LOG_INFO("storage", "WiFi STA channel saved ch=%u", channel);
 }
 
 bool storageGetWifiApPassword(String& pass) {

@@ -9,6 +9,8 @@
 //   6 u16 seq          8 u32 sender uptime ms
 //   12 + 13*i: u32 PID (LE), u8 length, u8 data[8] (RaceChrono payload bytes)
 // Broadcast to FF:FF:FF:FF:FF:FF on the current Wi-Fi channel (the MMI
-// hotspot's while joined) at 50 Hz. Needs the Wi-Fi radio on; starts itself
-// once it is.
+// hotspot's while joined) at 50 Hz. Needs the Wi-Fi radio on (a hotspot
+// configured); starts itself once it is. While the hotspot is away, reconnect
+// attempts probe only its last channel (saved in NVS), so OHT1 keeps going out
+// there; a full scan runs about once a minute in case the hotspot moved.
 void espnowLinkTick();  // from loop()

@@ -27,6 +27,10 @@ void storageSetWifiCreds(const String& ssid, const String& pass);
 void storageClearWifiCreds();
 
 bool storageGetWifiStaEnabled();
+// Last channel the MMI hotspot was joined on (0 = unknown). Keeps ESP-NOW on
+// that channel while the hotspot is away.
+uint8_t storageGetWifiStaChannel();
+void storageSetWifiStaChannel(uint8_t channel);
 void storageSetWifiStaEnabled(bool enabled);
 
 bool storageGetWifiApPassword(String& pass);

@@ -287,6 +287,7 @@ static const uint32_t WIFI_STA_RETRY_MS = 10000;
 static uint32_t g_sta_last_attempt_ms = 0;
 static String g_sta_last_attempt_ssid;
 static bool g_wifi_on = false;
+static uint32_t g_sta_attempts = 0;
 
 bool wifiInternetOk() {
   return false;
@@ -313,13 +314,17 @@ static void applyStaPolicy(bool force_connect_attempt) {
   if (!g_wifi_on) {
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);
-    WiFi.setAutoReconnect(true);
+    // Reconnects are ours (below), so a lost hotspot never triggers the
+    // library's all-channel rescan loop.
+    WiFi.setAutoReconnect(false);
     g_wifi_on = true;
     force_connect_attempt = true;
   }
 
-  if (!force_connect_attempt && WiFi.status() == WL_CONNECTED && WiFi.SSID() == ssid) {
-    return;
+  if (WiFi.status() == WL_CONNECTED && WiFi.SSID() == ssid) {
+    storageSetWifiStaChannel((uint8_t)WiFi.channel());  // no-op unless it changed
+    g_sta_attempts = 0;
+    if (!force_connect_attempt) return;
   }
   const uint32_t now = millis();
   const bool ssid_changed = (ssid != g_sta_last_attempt_ssid);
@@ -327,8 +332,17 @@ static void applyStaPolicy(bool force_connect_attempt) {
   if (!force_connect_attempt && !ssid_changed && !retry_due) {
     return;
   }
-  LOG_INFO("wifi", "STA connect attempt ssid=%s", ssid.c_str());
-  WiFi.begin(ssid.c_str(), pass.c_str());
+  // ESP-NOW (OHT1 to the TT-Engine board) shares this radio and its channel.
+  // A plain begin() scans all 13 channels on every attempt, so while the
+  // hotspot is away (e.g. while cranking) the broadcast would wander. Probe
+  // only the hotspot's last channel, which keeps the radio and OHT1 parked
+  // there; every 6th attempt (~1 min) scans everything in case it moved.
+  const uint8_t known_ch = storageGetWifiStaChannel();  // cleared when the hotspot changes
+  const bool full_scan = (known_ch == 0) || (g_sta_attempts % 6 == 5);
+  g_sta_attempts++;
+  LOG_INFO("wifi", "STA connect attempt ssid=%s ch=%u", ssid.c_str(), full_scan ? 0 : known_ch);
+  WiFi.disconnect(false, false);
+  WiFi.begin(ssid.c_str(), pass.c_str(), full_scan ? 0 : known_ch);
   g_sta_last_attempt_ms = now;
   g_sta_last_attempt_ssid = ssid;
 }
