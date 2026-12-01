@@ -35,6 +35,12 @@ struct EngineView: View {
                     ValueRow("Oil", deg(s.oilC))
                     ValueRow("Intake", deg(s.intakeC))
                 }
+                ThemedSection("Ignition (OBD)") {
+                    ValueRow("Timing", s.timingDeg.map { String(format: "%.2f°", $0) } ?? "—")
+                    ForEach(0..<4, id: \.self) { i in
+                        ValueRow("Knock retard cyl \(i + 1)", s.knockDeg[i].map { String(format: "%.1f°", $0) } ?? "—")
+                    }
+                }
                 ThemedSection("Driver") {
                     ValueRow("Pedal", s.pedalPct.map { String(format: "%.1f %%", $0) } ?? "—")
                     ValueRow("Gear", s.gearText ?? "—")
@@ -59,6 +65,7 @@ struct EngineView: View {
                 NavigationLink { EngineLiveView() } label: { Label("Live values (min/max)", systemImage: "gauge.with.dots.needle.67percent") }
                 NavigationLink { EngineEventsView() } label: { Label("Signal events", systemImage: "list.bullet.rectangle") }
                 NavigationLink { EngineSniffView() } label: { Label("Listen 15 s", systemImage: "antenna.radiowaves.left.and.right") }
+                NavigationLink { EngineUdsView() } label: { Label("ECU over OBD (UDS)", systemImage: "cpu") }
                 NavigationLink { EngineStatusView() } label: { Label("Board status", systemImage: "info.circle") }
                 if engine.state == .ready && !engine.apiReady {
                     Text("This TT-Engine firmware has no settings API (v0.1.3+ needed).").font(.footnote).foregroundStyle(.orange)
@@ -115,9 +122,28 @@ struct EngineCard: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+            if let t = status.timingDeg {
+                HStack {
+                    pair(String(format: "%.1f°", t), "TIMING", Theme.ice)
+                    let k = status.worstKnockDeg
+                    pair(k.map { String(format: "%.1f°", $0) } ?? "—", "WORST KNOCK",
+                         (k ?? 0) <= -2 ? Theme.pink : ((k ?? 0) < 0 ? .orange : Theme.cyan))
+                    pair(status.knockDeg.map { $0.map { String(format: "%.1f", $0) } ?? "—" }.joined(separator: " "),
+                         "CYL 1-4", .secondary)
+                }
+            }
         }
         .padding(.vertical, 6)
         .opacity(status.powertrainFresh ? 1 : 0.45)
+    }
+
+    private func pair(_ v: String, _ l: String, _ c: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(v).font(.callout.monospacedDigit().weight(.bold)).foregroundStyle(c)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text(l).font(.caption2.bold()).tracking(1).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func big(_ v: String, _ l: String, _ c: Color) -> some View {

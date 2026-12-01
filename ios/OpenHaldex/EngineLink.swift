@@ -197,6 +197,10 @@ extension EngineLink {
                 ["ms": 590_000, "key": "gear", "from": 1, "to": 2],
                 ["ms": 598_000, "key": "gear", "from": 2, "to": 3],
             ]])
+        case "/api/uds":
+            return JSON(["compiled": true, "enabled": true, "mcp2515": true, "polling": true, "requests": 5120,
+                         "answers": 5098, "timeouts": 22, "negative": 0, "lastNrc": 0, "txFail": 0, "rttMs": 14,
+                         "lastAnswerAgeMs": 80])
         case "/api/wifi":
             return JSON(["ssid": "MMI-Hotspot", "staConnected": true, "linked": true])
         case "/api/sniff":
@@ -230,6 +234,12 @@ struct EngineStatus: Equatable {
     var gearRaw: Int?
     /// GE_Fahrstufe: 5 P, 6 R, 7 N, 8 D, 9 S (byte 24, v0.1.5+).
     var selector: Int?
+    /// Ignition timing, degrees (ECU DID 0x2004 over OBD; v0.1.6+, bytes 25-26).
+    var timingDeg: Double?
+    /// Knock retard cylinders 1-4, degrees (DIDs 0x200A-D; bytes 27-30).
+    var knockDeg: [Double?] = [nil, nil, nil, nil]
+    /// Most negative (worst) knock retard of the four.
+    var worstKnockDeg: Double? { knockDeg.compactMap { $0 }.min() }
 
     /// "D3", "S2", "R", "P", "N"; nil when nothing is known.
     var gearText: String? {
@@ -293,6 +303,10 @@ struct EngineStatus: Equatable {
         rpmAgeMs = u16(20)
         uptimeS = u16(22)
         if b.count >= 25 { selector = u8(24) }
+        if b.count >= 31 {
+            timingDeg = s16(25).map { Double($0) / 100 }
+            knockDeg = (27...30).map { b[$0] == 0x7F ? nil : Double(Int8(bitPattern: b[$0])) / 10 }
+        }
     }
 
     static var sample: EngineStatus {
@@ -301,6 +315,7 @@ struct EngineStatus: Equatable {
         s.ignitionOn = true; s.ignitionKnown = true
         s.rpm = 3450; s.torqueNm = 312; s.torqueReqNm = 330
         s.boostMbar = 1240; s.mapRelMbar = 2240; s.pedalPct = 72.5; s.gearRaw = 3; s.selector = 8
+        s.timingDeg = 14.25; s.knockDeg = [0, -1.5, 0, -0.8]
         s.coolantC = 91; s.oilC = 104; s.intakeC = 34; s.oilPressureBar = 3.8
         s.framesPerSec = 412; s.rpmAgeMs = 12; s.uptimeS = 1834
         return s

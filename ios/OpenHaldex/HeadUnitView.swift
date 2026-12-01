@@ -14,7 +14,7 @@ struct HeadUnitView: View {
         1: "RPM", 2: "Speed", 3: "Pedal %", 4: "DSG torque", 5: "Coolant", 6: "Oil temp", 7: "Intake",
         8: "Boost kPa", 10: "Lock target", 11: "Lock actual", 12: "Mode", 13: "Gear", 16: "DSG temp",
         18: "Oil bar", 19: "Clutch temp", 20: "Steering", 21: "Brake bar", 22: "Preset", 23: "Manual lock",
-        24: "DSG launch", 25: "Launch state", 26: "Launch s", 30: "Engine torque", 31: "Selector",
+        24: "DSG launch", 25: "Launch state", 26: "Launch s", 30: "Engine torque", 31: "Selector", 32: "Timing °", 33: "Worst knock °",
         60: "Uptime", 61: "RSSI", 62: "Sent",
     ]
 

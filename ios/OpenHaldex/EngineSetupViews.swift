@@ -326,3 +326,127 @@ struct EngineLiveView: View {
             .lineLimit(1).minimumScaleFactor(0.6).frame(width: 56, alignment: .trailing)
     }
 }
+
+/// The TT-Engine board's OBD/UDS client: poll stats, single DID reads and a
+/// DID range scan (for hunting an oil pressure DID).
+struct EngineUdsView: View {
+    @EnvironmentObject var engine: EngineLink
+    @State private var stats = JSON(nil)
+    @State private var did = "0x2004"
+    @State private var readResult: String?
+    @State private var from = "0x1000"
+    @State private var to = "0x10FF"
+    @State private var scan = JSON(nil)
+    @State private var scanning = false
+    @State private var scanStarted = Date()
+    @State private var error: String?
+
+    private static func parseHex(_ s: String) -> Int? {
+        let t = s.trimmingCharacters(in: .whitespaces).lowercased()
+        return Int(t.hasPrefix("0x") ? String(t.dropFirst(2)) : t, radix: 16)
+    }
+    private var rangeCount: Int? {
+        guard let a = Self.parseHex(from), let b = Self.parseHex(to), b >= a else { return nil }
+        return b - a + 1
+    }
+
+    var body: some View {
+        ThemedForm {
+            Section {
+                Toggle("Poll the ECU", isOn: Binding(
+                    get: { stats["enabled"].boolValue },
+                    set: { on in Task { _ = try? await engine.call("POST", "/api/uds", body: ["enabled": on]); await load() } }))
+                .disabled(!engine.apiReady || !stats["compiled"].boolValue)
+                ForEach(stats.keys.filter { $0 != "enabled" }, id: \.self) { k in ValueRow(k, stats[k].display) }
+                if let error { Text(error).font(.footnote).foregroundStyle(Theme.pink) }
+            } header: { SectionTitle("OBD polling") } footer: {
+                Text("Timing (0x2004) and knock retard (0x200A-D) are read from the engine ECU over the OBD port (board channel A). The powertrain tap stays listen-only.")
+            }
+            Section {
+                TextField("DID (hex)", text: $did).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .font(.body.monospaced())
+                Button("Read") { read() }.disabled(!engine.apiReady || Self.parseHex(did) == nil)
+                if let readResult { Text(readResult).font(.caption.monospaced()).textSelection(.enabled) }
+            } header: { SectionTitle("Read one DID") }
+            Section {
+                HStack {
+                    TextField("From", text: $from).font(.body.monospaced())
+                    Text("–")
+                    TextField("To", text: $to).font(.body.monospaced())
+                }
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button(scanning ? "Scanning…" : "Scan \(rangeCount.map { "\($0) DIDs" } ?? "")") { runScan() }
+                    .disabled(!engine.apiReady || scanning || rangeCount == nil || (rangeCount ?? 0) > 1024)
+                if scanning, let n = rangeCount {
+                    let est = Double(n) / 256 * 20
+                    TimelineView(.periodic(from: .now, by: 1)) { tl in
+                        ProgressView(value: min(tl.date.timeIntervalSince(scanStarted), est), total: est)
+                    }
+                }
+                if !scan.isNull {
+                    ValueRow("Found / timeouts", "\(scan["found"].array.count) / \(scan["timeouts"].display)")
+                    ForEach(scan["found"].array.indices, id: \.self) { i in
+                        let f = scan["found"][i]
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(didText(f["did"])).font(.callout.monospaced().weight(.bold)).foregroundStyle(Theme.cyan)
+                            Text(f["data"].stringValue).font(.caption.monospaced()).textSelection(.enabled)
+                        }
+                    }
+                }
+            } header: { SectionTitle("DID scan") } footer: {
+                Text("Up to 1024 DIDs per scan; about 10–20 s per 256. Use it to look for an oil pressure DID.")
+            }
+        }
+        .navigationTitle("ECU over OBD")
+        .task {
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
+    }
+
+    private func didText(_ j: JSON) -> String {
+        if let s = j.raw as? String { return s }
+        return String(format: "0x%04X", j.intValue)
+    }
+
+    private func load() async {
+        guard !scanning else { return }  // one request at a time; don't queue behind a scan
+        do {
+            stats = try await engine.get("/api/uds")
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func read() {
+        guard let d = Self.parseHex(did) else { return }
+        Task {
+            do {
+                let r = try await engine.call("POST", "/api/uds/read", query: ["did": String(format: "0x%04X", d)])
+                readResult = (r["ok"].boolValue ? "" : "No answer / negative: ") + r["response"].stringValue
+            } catch {
+                readResult = error.localizedDescription
+            }
+        }
+    }
+
+    private func runScan() {
+        guard let a = Self.parseHex(from), let b = Self.parseHex(to), let n = rangeCount else { return }
+        scanning = true
+        scanStarted = Date()
+        scan = JSON(nil)
+        Task {
+            do {
+                scan = try await engine.call("POST", "/api/uds/scan",
+                                             query: ["from": String(format: "0x%04X", a), "to": String(format: "0x%04X", b)],
+                                             timeout: Double(n) / 256 * 30 + 20)
+            } catch {
+                self.error = "Scan: \(error.localizedDescription)"
+            }
+            scanning = false
+        }
+    }
+}
