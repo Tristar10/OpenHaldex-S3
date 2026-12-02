@@ -2,7 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Copy-paste reference for setting up RaceChrono's CAN-Bus channels on the
-/// OpenHaldex-RC BLE device (mirrors docs/RACECHRONO_BLE.md).
+/// TT-Engine BLE device (0001-0004 as in docs/RACECHRONO_BLE.md, forwarded from
+/// OpenHaldex; 0005/0006 are TT-Engine only).
 struct RaceChronoSetupView: View {
     struct Channel: Identifiable {
         let name: String
@@ -51,7 +52,21 @@ struct RaceChronoSetupView: View {
             Channel(name: "Intake air temp", unit: "°C", equation: "C - 40"),
             Channel(name: "Gearbox temp", unit: "°C", equation: "D - 40"),
             Channel(name: "Boost", unit: "bar", equation: "E * 0.02"),
-            Channel(name: "Gearbox input torque (DSG)", unit: "Nm", equation: "bytesToInt(raw, 6, 2)"),
+            Channel(name: "Gearbox input torque (DSG, not engine torque)", unit: "Nm", equation: "bytesToInt(raw, 6, 2)"),
+        ]),
+        Packet(pid: 0xFFFF_0005, title: "Engine (TT-Engine only)", channels: [
+            Channel(name: "Engine torque", unit: "Nm", equation: "bytesToInt(raw, 0, 2)"),
+            Channel(name: "Relative MAP", unit: "mbar", equation: "bytesToUint(raw, 4, 2)"),
+            Channel(name: "Boost (gauge)", unit: "bar", equation: "G * 0.02"),
+            Channel(name: "Selector (5 P, 6 R, 7 N, 8 D, 9 S)", unit: "number", equation: "bitsToUint(raw, 60, 4)"),
+        ]),
+        Packet(pid: 0xFFFF_0006, title: "Ignition (TT-Engine only)", channels: [
+            Channel(name: "Ignition timing", unit: "deg", equation: "bytesToInt(raw, 0, 2) * 0.01"),
+            Channel(name: "Knock retard cyl 1", unit: "deg", equation: "bytesToInt(raw, 2, 1) * 0.1"),
+            Channel(name: "Knock retard cyl 2", unit: "deg", equation: "bytesToInt(raw, 3, 1) * 0.1"),
+            Channel(name: "Knock retard cyl 3", unit: "deg", equation: "bytesToInt(raw, 4, 1) * 0.1"),
+            Channel(name: "Knock retard cyl 4", unit: "deg", equation: "bytesToInt(raw, 5, 1) * 0.1"),
+            Channel(name: "Worst knock retard", unit: "deg", equation: "bytesToInt(raw, 6, 1) * 0.1"),
         ]),
     ]
 
@@ -60,7 +75,7 @@ struct RaceChronoSetupView: View {
     var body: some View {
         ThemedList {
             Section {
-                Text("In RaceChrono: Settings → OpenHaldex-RC → CAN-Bus channels → Add. Enter the PID, pick the closest channel type, and paste the equation. Needs RaceChrono Pro.")
+                Text("In RaceChrono (Pro): Settings → Add other device → RaceChrono DIY → Bluetooth LE → CAN-Bus → TT-Engine. Then in your vehicle profile → CAN-Bus channels → Add: enter the PID, pick the closest channel type, paste the equation. TT-Engine forwards OpenHaldex's 0xFFFF0001–0004 and adds 0005 (engine torque) and 0006 (timing, knock), which exist only on TT-Engine. Engine torque is 0005 bytes 0–1; 0004 bytes 6–7 is the gearbox's input torque.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(packets) { packet in
