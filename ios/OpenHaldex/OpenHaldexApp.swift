@@ -12,6 +12,7 @@ struct OpenHaldexApp: App {
                 .environmentObject(model.api)
                 .environmentObject(model.engine)
                 .environmentObject(model.logger)
+                .environmentObject(model.monitor)
                 .environmentObject(presets)
                 .preferredColorScheme(.dark)
         }

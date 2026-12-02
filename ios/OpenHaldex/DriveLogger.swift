@@ -167,11 +167,12 @@ struct LoggerView: View {
                 }
                 ForEach(logger.files, id: \.self) { url in
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(url.deletingPathExtension().lastPathComponent).font(.callout.monospacedDigit())
-                            Text(size(url)).font(.caption).foregroundStyle(.secondary)
+                        NavigationLink { LogViewerView(url: url) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(url.deletingPathExtension().lastPathComponent).font(.callout.monospacedDigit())
+                                Text(size(url)).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
-                        Spacer()
                         ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
                             .buttonStyle(.borderless)
                     }

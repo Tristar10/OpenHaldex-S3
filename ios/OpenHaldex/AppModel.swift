@@ -11,6 +11,8 @@ final class AppModel: ObservableObject {
     let engine = EngineLink()
     /// CSV drive logger over both boards' live data.
     let logger = DriveLogger()
+    /// Session peaks and threshold alerts.
+    let monitor = SessionMonitor()
     @Published private(set) var status = JSON(nil)
     @Published private(set) var lastError: String?
     @Published var toast: String?
@@ -18,6 +20,7 @@ final class AppModel: ObservableObject {
 
     init() {
         logger.attach(api: api, engine: engine)
+        monitor.attach(api: api, engine: engine) { [weak self] msg in self?.toast = msg }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refreshStatus()

@@ -8,6 +8,7 @@ struct HomeView: View {
     @EnvironmentObject var presets: PresetStore
     @EnvironmentObject var engine: EngineLink
     @EnvironmentObject var logger: DriveLogger
+    @State private var showDash = false
     @Environment(\.verticalSizeClass) private var vSize
     @State private var rearBias: Double = 50
     @State private var editingBias = false
@@ -138,7 +139,7 @@ struct HomeView: View {
                 }
                 .frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 10) {
-                    statusPills
+                    HStack(spacing: 6) { statusPills; recButton; dashButton }
                     Text(modeLabel(mode).uppercased())
                         .font(.system(size: 34, weight: .heavy, design: .rounded))
                     PresetBar()
@@ -162,7 +163,22 @@ struct HomeView: View {
 
     /// Connection badge with the status pills beside it.
     private var statusRow: some View {
-        HStack { ConnectionBadge(); recButton; Spacer(); statusPills }
+        HStack(spacing: 6) { ConnectionBadge(); recButton; dashButton; Spacer(minLength: 4); statusPills.fixedSize() }
+    }
+
+    private var dashButton: some View {
+        Button { showDash = true } label: {
+            Image(systemName: "gauge.with.needle")
+                .padding(.horizontal, 7).padding(.vertical, 4)
+                .foregroundStyle(.secondary)
+                .background(Capsule().stroke(Color.white.opacity(0.25)))
+        }
+        .buttonStyle(.plain)
+        .fullScreenCover(isPresented: $showDash) {
+            DashboardView()
+                .environmentObject(api).environmentObject(engine)
+                .environmentObject(model.monitor).environmentObject(logger)
+        }
     }
 
     /// One-tap drive log start/stop; details under More → Drive logger.
@@ -170,9 +186,9 @@ struct HomeView: View {
         Button { logger.recording ? logger.stop() : logger.start() } label: {
             HStack(spacing: 4) {
                 Image(systemName: logger.recording ? "stop.circle.fill" : "record.circle")
-                Text(logger.recording ? "REC" : "LOG").font(.caption2.bold()).tracking(1)
+                if logger.recording { Text("REC").font(.caption2.bold()).tracking(1) }
             }
-            .padding(.horizontal, 8).padding(.vertical, 4)
+            .padding(.horizontal, 7).padding(.vertical, 4)
             .foregroundStyle(logger.recording ? Theme.pink : .secondary)
             .background(Capsule().stroke(logger.recording ? Theme.pink : Color.white.opacity(0.25)))
         }

@@ -9,6 +9,8 @@ struct MoreView: View {
         NavigationStack {
             ThemedList {
                 NavigationLink { LoggerView() } label: { Label("Drive logger", systemImage: "record.circle") }
+                NavigationLink { PeaksView() } label: { Label("Session peaks", systemImage: "chart.line.uptrend.xyaxis") }
+                NavigationLink { AlertsView() } label: { Label("Alerts", systemImage: "exclamationmark.triangle") }
                 NavigationLink { EngineView() } label: { Label("Engine (TT-Engine)", systemImage: "engine.combustion") }
                 NavigationLink { SignalsView() } label: { Label("Signals seen", systemImage: "checklist") }
                 NavigationLink { BootsView() } label: { Label("Boot history", systemImage: "arrow.clockwise.circle") }
