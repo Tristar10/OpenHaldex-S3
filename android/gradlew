@@ -1,0 +1,35 @@
+#!/bin/sh
+#
+# Gradle start-up script for POSIX (trimmed from the stock Gradle 8.10 wrapper script).
+#
+APP_HOME=$(cd "${0%/*}" > /dev/null && pwd -P) || exit
+CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
+
+if [ ! -f "$CLASSPATH" ]; then
+    echo "ERROR: $CLASSPATH is missing. Run 'gradle wrapper --gradle-version 8.10.2' in this folder" >&2
+    echo "(or open the project in Android Studio once) to generate it." >&2
+    exit 1
+fi
+
+if [ -n "$JAVA_HOME" ]; then
+    JAVACMD=$JAVA_HOME/bin/java
+    if [ ! -x "$JAVACMD" ]; then
+        echo "ERROR: JAVA_HOME is set to an invalid directory: $JAVA_HOME" >&2
+        exit 1
+    fi
+else
+    JAVACMD=java
+    command -v java > /dev/null 2>&1 || {
+        echo "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH." >&2
+        exit 1
+    }
+fi
+
+DEFAULT_JVM_OPTS='"-Xmx64m" "-Xms64m"'
+
+eval set -- $DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS \
+    "\"-Dorg.gradle.appname=${0##*/}\"" \
+    -classpath "\"$CLASSPATH\"" \
+    org.gradle.wrapper.GradleWrapperMain '"$@"'
+
+exec "$JAVACMD" "$@"
