@@ -3,6 +3,7 @@
 
 #include "functions/api/api.h"  // defines OH_ENABLE_WEB (default 1)
 
+uint32_t g_radio_restarts = 0;       // Wi-Fi radio power-cycles after 60 s unjoined
 uint32_t g_tx_stall_recoveries = 0;  // Wi-Fi TX-stall rejoins (one-board build)
 
 #if OH_ENABLE_WEB
@@ -430,6 +431,8 @@ static void wifiTxStallCheck() {
   applyStaPolicy(true);
 }
 
+static constexpr uint32_t kRadioRestartAfterMs = 60000;
+
 static void wifiStaMaintainTask(void* arg) {
   (void)arg;
   // First join is deferred: at a car start the board boots with the ignition
@@ -439,6 +442,7 @@ static void wifiStaMaintainTask(void* arg) {
   vTaskDelay(pdMS_TO_TICKS(kWifiStartDelayMs));
   applyStaPolicy(true);
   bool last_connected = false;
+  uint32_t down_since_ms = 0;
   for (;;) {
     applyStaPolicy(false);
     const bool now_connected = g_wifi_on && (WiFi.status() == WL_CONNECTED);
@@ -452,6 +456,28 @@ static void wifiStaMaintainTask(void* arg) {
     }
     if (now_connected) {
       wifiTxStallCheck();
+      down_since_ms = 0;
+    } else if (g_wifi_on && !g_scan_pending) {
+      // Seen after a TX-stall rejoin (v1.1.34): the STA stayed disconnected
+      // for minutes while every send failed with NO_MEM, so begin() alone
+      // never got through. Off the hotspot for 60 s despite retries: power
+      // the Wi-Fi radio down and up, which frees the stuck TX buffers.
+      // ESP-NOW follows the radio (espnowLinkTick re-inits it).
+      const uint32_t now = millis();
+      if (down_since_ms == 0) {
+        down_since_ms = now;
+      } else if (now - down_since_ms >= kRadioRestartAfterMs) {
+        g_radio_restarts++;
+        Serial.printf("[WIFI] not joined for %lus, restarting the radio (#%lu)\n",
+                      (unsigned long)((now - down_since_ms) / 1000), (unsigned long)g_radio_restarts);
+        LOG_WARN("wifi", "not joined for 60 s, restarting the radio (#%lu)", (unsigned long)g_radio_restarts);
+        WiFi.disconnect(true, false);
+        WiFi.mode(WIFI_OFF);
+        g_wifi_on = false;
+        vTaskDelay(pdMS_TO_TICKS(500));
+        applyStaPolicy(true);
+        down_since_ms = millis();
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(2000));  // also completes a pending scan promptly
   }
@@ -540,7 +566,8 @@ static void memDiagTick() {
     MmiLinkStats mm;
     mmiLinkGetStats(mm);
     Serial.printf("[PWR] active=%d hold=%s\n", powerLowPowerActive() ? 1 : 0, powerHoldReason());
-    Serial.printf("[MMI] stall_recoveries=%lu ", (unsigned long)g_tx_stall_recoveries);
+    Serial.printf("[MMI] stall_recoveries=%lu radio_restarts=%lu ", (unsigned long)g_tx_stall_recoveries,
+                  (unsigned long)g_radio_restarts);
     Serial.printf("linked=%d gw=%s port=%u sent=%lu fail=%lu acks=%lu ack_age=%lums rtt=%lu\n",
                   mm.linked ? 1 : 0, IPAddress(mm.gateway).toString().c_str(), (unsigned)mm.port,
                   (unsigned long)mm.sent, (unsigned long)mm.sendFail, (unsigned long)mm.acks,

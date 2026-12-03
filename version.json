@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.37",
-  "notes": "OpenHaldex-S3 v1.1.37 (one-board-ble): debug logging no longer blocks parked sleep",
+  "version": "v1.1.38",
+  "notes": "OpenHaldex-S3 v1.1.38 (one-board-ble): restart the Wi-Fi radio after 60 s off the hotspot",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }
