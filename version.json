@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.34",
-  "notes": "OpenHaldex-S3 v1.1.34 (one-board-ble): detect a stuck Wi-Fi TX queue and rejoin the hotspot",
+  "version": "v1.1.35",
+  "notes": "OpenHaldex-S3 v1.1.35 (one-board-ble): parked sleep: ignore the NM ignition bit on ZAS cars, 4 s sleep backstop, hold reason in status",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

@@ -539,6 +539,7 @@ static void memDiagTick() {
                   (unsigned long)en.failed, (unsigned long)en.lastError, (unsigned long)en.restarts);
     MmiLinkStats mm;
     mmiLinkGetStats(mm);
+    Serial.printf("[PWR] active=%d hold=%s\n", powerLowPowerActive() ? 1 : 0, powerHoldReason());
     Serial.printf("[MMI] stall_recoveries=%lu ", (unsigned long)g_tx_stall_recoveries);
     Serial.printf("linked=%d gw=%s port=%u sent=%lu fail=%lu acks=%lu ack_age=%lums rtt=%lu\n",
                   mm.linked ? 1 : 0, IPAddress(mm.gateway).toString().c_str(), (unsigned)mm.port,

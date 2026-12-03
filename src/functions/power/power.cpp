@@ -5,6 +5,7 @@
 #include <driver/gpio.h>
 #include <driver/rtc_io.h>
 #include <esp_sleep.h>
+#include <esp_timer.h>
 
 #include "functions/can/can.h"
 #include "functions/can/can_id.h"
@@ -34,6 +35,16 @@ static volatile uint32_t g_last_ignition_off_ms = 0;
 static const char* volatile g_ignition_source = "";
 static esp_sleep_wakeup_cause_t g_wake_cause = ESP_SLEEP_WAKEUP_UNDEFINED;
 static TaskHandle_t g_power_monitor_handle = nullptr;
+static volatile uint32_t g_last_zas_ms = 0;  // last Klemmen_Status_01 of any value
+static const char* volatile g_hold_reason = "";
+static esp_timer_handle_t g_sleep_backstop = nullptr;
+
+// ZAS_Kl_15 is the real terminal-15 signal. The NM_Gateway bit is only a
+// fallback for cars where 0x3C0 doesn't reach the chassis tap. Once this car has
+// shown 0x3C0, the NM bit is ignored for good (kept across deep sleep): it can
+// read "on" while the gateway is merely awake (diagnostic wake, afterrun), which
+// kept the board up with the car parked.
+RTC_DATA_ATTR static bool g_zas_car = false;
 
 RTC_DATA_ATTR static uint32_t g_deep_sleep_entries = 0;
 
@@ -45,6 +56,10 @@ static uint32_t clamp_u32(uint32_t value, uint32_t min_value, uint32_t max_value
     return max_value;
   }
   return value;
+}
+
+const char* powerHoldReason() {
+  return g_hold_reason ? g_hold_reason : "";
 }
 
 const char* powerWakeCauseName() {
@@ -130,6 +145,13 @@ void powerTrackChassisFrame(const twai_message_t& frame, uint32_t now_ms) {
     return;
   }
 
+  if (source[0] == 'Z') {
+    g_last_zas_ms = now_ms;
+    g_zas_car = true;
+  } else if (g_zas_car) {
+    return;  // this car sends ZAS_Kl_15; the NM fallback doesn't count
+  }
+
   g_ignition_seen = true;
   g_ignition_on = ignition_on;
   g_ignition_source = source;
@@ -157,7 +179,8 @@ static bool probe_chassis_ignition(uint32_t duration_ms) {
       powerTrackChassisFrame(frame, now);
       bool decoded_ignition_on = false;
       const char* source = "";
-      if (decode_ignition_frame(frame, decoded_ignition_on, source) && decoded_ignition_on) {
+      if (decode_ignition_frame(frame, decoded_ignition_on, source) && decoded_ignition_on &&
+          !(g_zas_car && source[0] == 'N')) {
         ignition_on = true;
         break;
       }
@@ -210,6 +233,26 @@ static void enter_parked_sleep(const char* reason) {
   }
   g_entering_sleep = true;
 
+  // If any shutdown step below blocks (Wi-Fi stop, CAN deinit, flash write),
+  // the board would sit awake with BLE advertising. Sleep anyway after 4 s.
+  if (!g_sleep_backstop) {
+    esp_timer_create_args_t args = {};
+    args.callback = [](void*) {
+      // No logging here: the step that hung may be holding the log/flash.
+      esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+      (void)esp_sleep_enable_ext0_wakeup(k_chassis_can_rx_pin, 0);
+      if (lowPowerWakeTimerSeconds > 0) {
+        (void)esp_sleep_enable_timer_wakeup((uint64_t)lowPowerWakeTimerSeconds * 1000000ULL);
+      }
+      g_deep_sleep_entries++;
+      esp_deep_sleep_start();
+    };
+    args.name = "sleepBackstop";
+    if (esp_timer_create(&args, &g_sleep_backstop) == ESP_OK) {
+      esp_timer_start_once(g_sleep_backstop, 4000000ULL);
+    }
+  }
+
   LOG_INFO("power", "Entering parked sleep reason=%s wakeCause=%s", reason ? reason : "unknown", powerWakeCauseName());
   disableController = true;
   state.mode = MODE_STOCK;
@@ -261,24 +304,37 @@ static bool ignition_recent(uint32_t now_ms) {
 
 static void powerMonitorTask(void* arg) {
   (void)arg;
+  const char* logged_hold = "";
   for (;;) {
+    if (g_hold_reason != logged_hold) {
+      logged_hold = g_hold_reason;
+      LOG_INFO("power", "hold=%s ignSrc=%s lastZasAge=%lu", logged_hold,
+               g_ignition_source ? g_ignition_source : "",
+               g_last_zas_ms ? (unsigned long)(millis() - g_last_zas_ms) : 0UL);
+    }
     const uint32_t now = millis();
     if (!powerLowPowerActive()) {
+      g_hold_reason = !lowPowerSleepEnabled   ? "sleep_disabled"
+                      : haldexGeneration != 5 ? "not_gen5"
+                                              : "boot_override";
       g_last_awake_ms = now;
       vTaskDelay(pdMS_TO_TICKS(1000));
       continue;
     }
 
     if (haldexLearnActive || loggingDebugCaptureActive()) {
+      g_hold_reason = haldexLearnActive ? "haldex_learn" : "debug_capture";
       g_last_awake_ms = now;
       vTaskDelay(pdMS_TO_TICKS(1000));
       continue;
     }
 
     if (ignition_recent(now)) {
+      g_hold_reason = (g_ignition_source && g_ignition_source[0] == 'N') ? "ignition_nm" : "ignition";
       vTaskDelay(pdMS_TO_TICKS(1000));
       continue;
     }
+    g_hold_reason = "off_delay";
 
     if ((now - g_last_awake_ms) >= lowPowerSleepDelayMs) {
       enter_parked_sleep(g_ignition_seen ? "ignition_off" : "ignition_unknown");
@@ -317,4 +373,7 @@ void powerWriteStatusJson(JsonObject out) {
   out["probeDurationMs"] = lowPowerProbeDurationMs;
   out["wakeCause"] = powerWakeCauseName();
   out["deepSleepEntries"] = g_deep_sleep_entries;
+  out["holdReason"] = g_hold_reason ? g_hold_reason : "";
+  out["zasCar"] = (bool)g_zas_car;
+  out["lastZasAgeMs"] = g_last_zas_ms > 0 ? now - g_last_zas_ms : 0;
 }
