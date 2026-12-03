@@ -3,6 +3,8 @@
 
 #include "functions/api/api.h"  // defines OH_ENABLE_WEB (default 1)
 
+uint32_t g_tx_stall_recoveries = 0;  // Wi-Fi TX-stall rejoins (one-board build)
+
 #if OH_ENABLE_WEB
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -395,6 +397,39 @@ constexpr uint32_t kWifiStartDelayMs = 8000;
 // The first join happens in wifiStaMaintainTask after kWifiStartDelayMs.
 static void wifiStart() {}
 
+// Seen in the car (v1.1.32/33): ~40-700 s after joining, the STA stays
+// "connected" with a good RSSI but nothing leaves the radio any more: every
+// UDP datagram to the head unit and every ESP-NOW frame is refused for lack of
+// buffers (ESP_ERR_ESPNOW_NO_MEM) and ~10 KB of internal RAM stays stuck in
+// the TX queue. Detect it (two checks in a row with sends refused and none
+// accepted) and drop/rejoin the hotspot, which flushes the queue.
+static void wifiTxStallCheck() {
+  static uint32_t last_en_sent = 0, last_en_fail = 0, last_mmi_sent = 0, last_mmi_fail = 0;
+  static uint8_t strikes = 0;
+  EspnowLinkStats en;
+  espnowLinkGetStats(en);
+  MmiLinkStats mm;
+  mmiLinkGetStats(mm);
+  const bool en_stuck = en.ready && en.sent == last_en_sent && en.failed > last_en_fail;
+  const bool mmi_stuck = mm.sent == last_mmi_sent && mm.sendFail > last_mmi_fail;
+  last_en_sent = en.sent;
+  last_en_fail = en.failed;
+  last_mmi_sent = mm.sent;
+  last_mmi_fail = mm.sendFail;
+  strikes = (en_stuck || mmi_stuck) ? strikes + 1 : 0;
+  if (strikes < 2) {
+    return;
+  }
+  strikes = 0;
+  g_tx_stall_recoveries++;
+  Serial.printf("[WIFI] TX stall (espnow=%d mmi=%d), rejoining hotspot (#%lu)\n", en_stuck ? 1 : 0,
+                mmi_stuck ? 1 : 0, (unsigned long)g_tx_stall_recoveries);
+  LOG_WARN("wifi", "TX stall, rejoining hotspot (#%lu)", (unsigned long)g_tx_stall_recoveries);
+  WiFi.disconnect(false, false);
+  vTaskDelay(pdMS_TO_TICKS(300));
+  applyStaPolicy(true);
+}
+
 static void wifiStaMaintainTask(void* arg) {
   (void)arg;
   // First join is deferred: at a car start the board boots with the ignition
@@ -414,6 +449,9 @@ static void wifiStaMaintainTask(void* arg) {
         LOG_WARN("wifi", "STA disconnected");
       }
       last_connected = now_connected;
+    }
+    if (now_connected) {
+      wifiTxStallCheck();
     }
     vTaskDelay(pdMS_TO_TICKS(2000));  // also completes a pending scan promptly
   }
@@ -499,6 +537,13 @@ static void memDiagTick() {
                   WiFi.status() == WL_CONNECTED ? (int)WiFi.RSSI() : 0, (unsigned)en.channel,
                   (unsigned)storageGetWifiStaChannel(), en.ready ? 1 : 0, (unsigned long)en.sent,
                   (unsigned long)en.failed, (unsigned long)en.lastError, (unsigned long)en.restarts);
+    MmiLinkStats mm;
+    mmiLinkGetStats(mm);
+    Serial.printf("[MMI] stall_recoveries=%lu ", (unsigned long)g_tx_stall_recoveries);
+    Serial.printf("linked=%d gw=%s port=%u sent=%lu fail=%lu acks=%lu ack_age=%lums rtt=%lu\n",
+                  mm.linked ? 1 : 0, IPAddress(mm.gateway).toString().c_str(), (unsigned)mm.port,
+                  (unsigned long)mm.sent, (unsigned long)mm.sendFail, (unsigned long)mm.acks,
+                  (unsigned long)mm.lastAckAgeMs, (unsigned long)mm.rttLastMs);
   }
 
   // Every 30 s: unused stack (bytes) of the tasks added for BLE/app/MMI work.

@@ -40,6 +40,7 @@ struct MmiLinkStats {
   uint32_t huLost;    // gaps the head unit counted
   uint32_t lastAckAgeMs;
   uint16_t port;      // head unit UDP port in use / being probed
+  uint32_t sendFail;  // datagrams the UDP stack refused (no buffer)
 };
 
 void mmiLinkGetStats(MmiLinkStats& out);

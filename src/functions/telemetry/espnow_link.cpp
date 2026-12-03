@@ -16,7 +16,7 @@
 
 namespace {
 
-constexpr uint32_t kIntervalMs = 20;  // 50 Hz
+constexpr uint32_t kIntervalMs = 40;  // 25 Hz (TT-Engine forwards at up to 20 Hz anyway)
 constexpr uint8_t kBroadcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 bool g_ready = false;
 uint16_t g_seq = 0;
@@ -25,6 +25,13 @@ uint32_t g_failed = 0;
 int32_t g_last_err = 0;
 uint32_t g_restarts = 0;
 uint32_t g_fail_streak = 0;
+// One frame in flight at a time: the next send waits for the driver's send
+// callback (or 200 ms), so a busy radio cannot pile frames into the Wi-Fi
+// TX buffers in internal RAM (that ran the heap out: ESP_ERR_ESPNOW_NO_MEM).
+volatile bool g_in_flight = false;
+volatile uint32_t g_in_flight_ms = 0;
+
+void onSent(const esp_now_send_info_t*, esp_now_send_status_t) { g_in_flight = false; }
 
 void put16(uint8_t* p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 void put32(uint8_t* p, uint32_t v) {
@@ -36,6 +43,8 @@ bool start() {
     LOG_ERROR("espnow", "esp_now_init failed");
     return false;
   }
+  esp_now_register_send_cb(onSent);
+  g_in_flight = false;
   esp_now_peer_info_t peer = {};
   memcpy(peer.peer_addr, kBroadcast, 6);
   peer.channel = 0;  // follow the current Wi-Fi channel
@@ -76,6 +85,10 @@ void espnowLinkTick() {
     }
   }
 
+  if (g_in_flight && (now - g_in_flight_ms) < 200) {
+    return;  // previous frame still queued in the driver
+  }
+
   uint32_t pids[4];
   uint8_t data[4][8];
   racechronoBuildDecoded(pids, data);
@@ -94,14 +107,18 @@ void espnowLinkTick() {
   }
   // Best effort, no retries. A long run of refusals (e.g. ESP-NOW torn down
   // under us by a Wi-Fi restart) re-initialises it.
+  g_in_flight = true;
+  g_in_flight_ms = now;
   const esp_err_t err = esp_now_send(kBroadcast, pkt, sizeof(pkt));
   if (err == ESP_OK) {
     g_sent++;
     g_fail_streak = 0;
   } else {
+    g_in_flight = false;
     g_failed++;
     g_last_err = (int32_t)err;
-    if (++g_fail_streak >= 100) {  // ~2 s at 50 Hz
+    // Out of memory is the heap, not ESP-NOW: a re-init would not help.
+    if (err != ESP_ERR_ESPNOW_NO_MEM && ++g_fail_streak >= 50) {  // ~2 s
       LOG_WARN("espnow", "send failing (err=0x%x), restarting ESP-NOW", (unsigned)err);
       esp_now_deinit();
       g_ready = false;

@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.32",
-  "notes": "OpenHaldex-S3 v1.1.32 (one-board-ble): follow the hotspot's current channel for ESP-NOW; Wi-Fi/ESP-NOW diagnostics",
+  "version": "v1.1.34",
+  "notes": "OpenHaldex-S3 v1.1.34 (one-board-ble): detect a stuck Wi-Fi TX queue and rejoin the hotspot",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

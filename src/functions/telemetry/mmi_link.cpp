@@ -24,7 +24,7 @@ constexpr uint16_t kPortFirst = 49153;
 constexpr uint16_t kPortLast = 49162;
 constexpr uint16_t kPortDefault = 49160;
 constexpr uint32_t kKey = 0;                 // ttlink -k
-constexpr uint32_t kStreamIntervalMs = 20;   // 50 Hz once the head unit answers (rpm needle)
+constexpr uint32_t kStreamIntervalMs = 40;   // 25 Hz once the head unit answers
 constexpr uint32_t kProbeIntervalMs = 250;   // until then, one probe per 250 ms, next port each time
 constexpr uint32_t kLinkTimeoutMs = 3000;    // no ack this long -> back to probing
 constexpr uint32_t kSocketRecycleMs = 10000; // unanswered probing this long -> new socket
@@ -472,7 +472,11 @@ void mmiLinkTickImpl() {
     g_udp.write(buf, len);
     if (g_udp.endPacket() == 1) {
       sent++;
+    } else {
+      g_stats.sendFail++;
     }
+  } else {
+    g_stats.sendFail++;
   }
 
   portENTER_CRITICAL(&g_stats_mux);
