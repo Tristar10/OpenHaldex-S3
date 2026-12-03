@@ -6,6 +6,7 @@
 #include <ctype.h>
 
 #include "functions/api/api.h"
+#include "functions/config/config.h"
 #include "functions/core/state.h"
 #include "functions/telemetry/mmi_link.h"
 #include "functions/telemetry/espnow_link.h"
@@ -23,6 +24,8 @@
 #include "functions/diag/uds.h"
 
 #include <optional>
+#include <esp_timer.h>
+#include "soc/rtc_cntl_reg.h"
 
 extern bool wifiInternetOk();
 extern void wifiApplySettings();
@@ -2728,6 +2731,54 @@ static void handlePresetsReset(ApiReq* request) {
   handlePresetsGet(request);
 }
 
+// Restart the board from the app (the board sits in a case; BOOT/RST are hard to
+// reach). {"mode":"normal"} reboots; {"mode":"download"} reboots into the ROM
+// USB download mode, so it can be flashed without holding BOOT. Refused while
+// the car is moving. The reply goes out first; the restart follows 400 ms later.
+static void handleSystemReboot(ApiReq* request, const String& body) {
+  JsonDocument doc;
+  if (deserializeJson(doc, body)) {
+    sendError(request, 400, "bad json");
+    return;
+  }
+  const char* mode = doc["mode"] | "normal";
+  const bool download = strcmp(mode, "download") == 0;
+  if (!download && strcmp(mode, "normal") != 0) {
+    sendError(request, 400, "mode must be normal or download");
+    return;
+  }
+  if (received_vehicle_speed > 0) {
+    sendError(request, 409, "car is moving");
+    return;
+  }
+  if (storageFsReady() && storageIsDirty()) {
+    storageSave();
+  }
+  LOG_INFO("system", "Restart requested from app mode=%s", mode);
+
+  static esp_timer_handle_t t = nullptr;
+  if (!t) {
+    esp_timer_create_args_t args = {};
+    args.callback = [](void* arg) {
+      if (arg) {
+        REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
+      }
+      esp_restart();
+    };
+    args.arg = download ? (void*)1 : nullptr;
+    args.name = "appRestart";
+    if (esp_timer_create(&args, &t) != ESP_OK) {
+      sendError(request, 500, "timer");
+      return;
+    }
+    esp_timer_start_once(t, 400000ULL);
+  }
+  JsonDocument resp;
+  resp["ok"] = true;
+  resp["mode"] = mode;
+  sendJson(request, 200, resp);
+}
+
 // Single route table shared by every transport (HTTP and the BLE API bridge),
 // so the iOS app reaches exactly the same handlers the web UI does.
 using ApiGetFn = void (*)(ApiReq*);
@@ -2776,6 +2827,7 @@ static const ApiRoute k_api_routes[] = {
   {"/api/network", false, handleNetworkGet, nullptr},
   {"/api/signals", false, handleSignalsGet, nullptr},
   {"/api/boots", false, handleBootsGet, nullptr},
+  {"/api/system/reboot", true, nullptr, handleSystemReboot},
   {"/api/mmi/test", true, nullptr, handleMmiTestPost},
   {"/api/mmi/hu", false, handleMmiHuGet, nullptr},
 #if OH_ENABLE_WEB  // Internet update check (HTTPS/TLS) only exists with the web build.

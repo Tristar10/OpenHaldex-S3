@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.35",
-  "notes": "OpenHaldex-S3 v1.1.35 (one-board-ble): parked sleep: ignore the NM ignition bit on ZAS cars, 4 s sleep backstop, hold reason in status",
+  "version": "v1.1.36",
+  "notes": "OpenHaldex-S3 v1.1.36 (one-board-ble): restart and download-mode restart from the app",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

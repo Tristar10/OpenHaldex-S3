@@ -4,6 +4,7 @@ struct MoreView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var api: BLEApi
     @EnvironmentObject var engine: EngineLink
+    @State private var restartAsk: String?
 
     var body: some View {
         NavigationStack {
@@ -23,6 +24,14 @@ struct MoreView: View {
                     Button("Reconnect") { api.reconnect() }
                     HStack { Text("TT-Engine"); Spacer(); Text(engine.state == .ready ? engine.deviceName : "Not connected").foregroundStyle(.secondary) }
                 }
+                Section {
+                    Button("Restart controller") { restartAsk = "normal" }
+                    Button("Restart into download mode") { restartAsk = "download" }
+                } header: {
+                    SectionTitle("Board")
+                } footer: {
+                    Text("Download mode is for flashing over USB without pressing BOOT: the board stops passing CAN to the Haldex until it is flashed or power-cycled. Both are refused while the car is moving. Needs firmware v1.1.36 or later.")
+                }
                 ThemedSection("About") {
                     ValueRow("Firmware", model.status["version"].stringValue)
                     ValueRow("App", (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "")
@@ -31,6 +40,20 @@ struct MoreView: View {
                 }
             }
             .navigationTitle("More")
+            .confirmationDialog(restartAsk == "download" ? "Restart into download mode?" : "Restart the controller?",
+                                isPresented: Binding(get: { restartAsk != nil }, set: { if !$0 { restartAsk = nil } }),
+                                titleVisibility: .visible) {
+                Button(restartAsk == "download" ? "Download mode" : "Restart", role: .destructive) {
+                    let mode = restartAsk ?? "normal"
+                    model.perform(mode == "download" ? "Download mode" : "Restart") {
+                        _ = try await model.post("/api/system/reboot", ["mode": mode])
+                    }
+                }
+            } message: {
+                Text(restartAsk == "download"
+                     ? "The board stops passing CAN to the Haldex: expect front-wheel drive and possibly a warning light until it is flashed or power-cycled."
+                     : "The board reboots in about 2 seconds; the app reconnects by itself.")
+            }
         }
     }
 }
