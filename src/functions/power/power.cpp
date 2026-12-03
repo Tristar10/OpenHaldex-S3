@@ -322,8 +322,12 @@ static void powerMonitorTask(void* arg) {
       continue;
     }
 
-    if (haldexLearnActive || loggingDebugCaptureActive()) {
-      g_hold_reason = haldexLearnActive ? "haldex_learn" : "debug_capture";
+    // Debug/CAN logging used to hold sleep too. Those switches persist, so one
+    // left on kept the board (and its BLE/Wi-Fi) up all night with the car
+    // parked. Logging now stops with the car; to log while parked, turn
+    // low-power sleep off instead.
+    if (haldexLearnActive) {
+      g_hold_reason = "haldex_learn";
       g_last_awake_ms = now;
       vTaskDelay(pdMS_TO_TICKS(1000));
       continue;
