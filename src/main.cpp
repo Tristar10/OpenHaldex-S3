@@ -288,6 +288,9 @@ static uint32_t g_sta_last_attempt_ms = 0;
 static String g_sta_last_attempt_ssid;
 static bool g_wifi_on = false;
 static uint32_t g_sta_attempts = 0;
+static bool g_scan_pending = false;
+static uint32_t g_scan_started_ms = 0;
+static void finishStaScan(const String& ssid, const String& pass);
 
 bool wifiInternetOk() {
   return false;
@@ -326,29 +329,65 @@ static void applyStaPolicy(bool force_connect_attempt) {
     g_sta_attempts = 0;
     if (!force_connect_attempt) return;
   }
+  if (g_scan_pending) {
+    finishStaScan(ssid, pass);
+    return;
+  }
   const uint32_t now = millis();
   const bool ssid_changed = (ssid != g_sta_last_attempt_ssid);
   const bool retry_due = (g_sta_last_attempt_ms == 0) || ((now - g_sta_last_attempt_ms) >= WIFI_STA_RETRY_MS);
   if (!force_connect_attempt && !ssid_changed && !retry_due) {
     return;
   }
-  // ESP-NOW (OHT1 to the TT-Engine board) shares this radio and its channel.
-  // A plain begin() scans all 13 channels on every attempt, so while the
-  // hotspot is away (e.g. while cranking) the broadcast would wander. Probe
-  // only the hotspot's last channel, which keeps the radio and OHT1 parked
-  // there; every 6th attempt (~1 min) scans everything in case it moved.
-  // With no channel saved yet (hotspot never joined on this firmware, or it
-  // changed), park on channel 1, where TT-Engine's hop starts: the first
-  // attempt after boot and every 6th one still scan all channels.
+  // ESP-NOW (OHT1 to the TT-Engine board) shares this radio and its channel,
+  // and TT-Engine stays on the hotspot's channel once it has joined. So the
+  // radio must sit on the hotspot's *current* channel even when we are not
+  // joined, and the head unit may pick a different channel each start.
+  // Attempts therefore probe one channel only (begin() with a channel never
+  // sweeps), and every 3rd attempt (or while no channel is known) runs a quick
+  // scan first: if the hotspot is visible, its channel is saved and used,
+  // even if the join then fails. Not visible: park on the saved channel, or
+  // channel 1 (where TT-Engine's hop starts) if none is saved.
   const uint8_t saved_ch = storageGetWifiStaChannel();  // cleared when the hotspot changes
-  const uint8_t park_ch = saved_ch != 0 ? saved_ch : 1;
-  const bool full_scan = (g_sta_attempts % 6) == (saved_ch != 0 ? 5 : 0);
+  const bool scan_first = (saved_ch == 0) || (g_sta_attempts % 3 == 2);
   g_sta_attempts++;
-  LOG_INFO("wifi", "STA connect attempt ssid=%s ch=%u", ssid.c_str(), full_scan ? 0 : park_ch);
-  WiFi.disconnect(false, false);
-  WiFi.begin(ssid.c_str(), pass.c_str(), full_scan ? 0 : park_ch);
   g_sta_last_attempt_ms = now;
   g_sta_last_attempt_ssid = ssid;
+  WiFi.disconnect(false, false);
+  if (scan_first && WiFi.scanNetworks(true, false, false, 120) != WIFI_SCAN_FAILED) {
+    g_scan_pending = true;
+    g_scan_started_ms = now;
+    return;  // finished on a later call (scan takes ~1.6 s)
+  }
+  const uint8_t ch = saved_ch != 0 ? saved_ch : 1;
+  LOG_INFO("wifi", "STA connect attempt ssid=%s ch=%u", ssid.c_str(), (unsigned)ch);
+  WiFi.begin(ssid.c_str(), pass.c_str(), ch);
+}
+
+// Completes a scan started by applyStaPolicy: picks the hotspot's channel
+// (strongest entry if it shows more than once) and joins on it.
+static void finishStaScan(const String& ssid, const String& pass) {
+  const int16_t n = WiFi.scanComplete();
+  if (n == WIFI_SCAN_RUNNING && millis() - g_scan_started_ms < 8000) {
+    return;
+  }
+  g_scan_pending = false;
+  uint8_t found = 0;
+  int32_t best_rssi = -1000;
+  for (int16_t i = 0; i < n; i++) {
+    if (WiFi.SSID(i) == ssid && WiFi.RSSI(i) > best_rssi) {
+      best_rssi = WiFi.RSSI(i);
+      found = (uint8_t)WiFi.channel(i);
+    }
+  }
+  WiFi.scanDelete();
+  if (found != 0) {
+    storageSetWifiStaChannel(found);
+  }
+  const uint8_t saved_ch = storageGetWifiStaChannel();
+  const uint8_t ch = found != 0 ? found : (saved_ch != 0 ? saved_ch : 1);
+  LOG_INFO("wifi", "scan: %s %s, connect attempt ch=%u", ssid.c_str(), found ? "seen" : "not seen", (unsigned)ch);
+  WiFi.begin(ssid.c_str(), pass.c_str(), ch);
 }
 
 constexpr uint32_t kWifiStartDelayMs = 8000;
@@ -376,7 +415,7 @@ static void wifiStaMaintainTask(void* arg) {
       }
       last_connected = now_connected;
     }
-    vTaskDelay(pdMS_TO_TICKS(5000));
+    vTaskDelay(pdMS_TO_TICKS(2000));  // also completes a pending scan promptly
   }
 }
 
@@ -452,6 +491,15 @@ static void memDiagTick() {
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  {
+    EspnowLinkStats en;
+    espnowLinkGetStats(en);
+    Serial.printf("[WIFI] sta=%d ssid=%s rssi=%d ch=%u saved_ch=%u espnow=%d sent=%lu fail=%lu err=0x%lx restarts=%lu\n",
+                  (int)WiFi.status(), WiFi.status() == WL_CONNECTED ? WiFi.SSID().c_str() : "-",
+                  WiFi.status() == WL_CONNECTED ? (int)WiFi.RSSI() : 0, (unsigned)en.channel,
+                  (unsigned)storageGetWifiStaChannel(), en.ready ? 1 : 0, (unsigned long)en.sent,
+                  (unsigned long)en.failed, (unsigned long)en.lastError, (unsigned long)en.restarts);
+  }
 
   // Every 30 s: unused stack (bytes) of the tasks added for BLE/app/MMI work.
   static uint32_t last_stack_ms = 0;

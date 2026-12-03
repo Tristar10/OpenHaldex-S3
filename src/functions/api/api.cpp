@@ -8,6 +8,7 @@
 #include "functions/api/api.h"
 #include "functions/core/state.h"
 #include "functions/telemetry/mmi_link.h"
+#include "functions/telemetry/espnow_link.h"
 #include "functions/presets/presets.h"
 #include "functions/config/pins.h"
 #include "functions/storage/storage.h"
@@ -1869,6 +1870,17 @@ static void handleNetworkGet(ApiReq* request) {
   m["lastAckAgeMs"] = mmi.lastAckAgeMs;
   m["port"] = mmi.port;
   m["testMs"] = mmiLinkTestPatternRemainingMs();
+
+  EspnowLinkStats en;
+  espnowLinkGetStats(en);
+  JsonObject e = doc["espnow"].to<JsonObject>();
+  e["ready"] = en.ready;
+  e["channel"] = en.channel;
+  e["sent"] = en.sent;
+  e["failed"] = en.failed;
+  e["lastError"] = en.lastError;
+  e["restarts"] = en.restarts;
+  doc["staChannelSaved"] = storageGetWifiStaChannel();
 
   sendJson(request, 200, doc);
 }

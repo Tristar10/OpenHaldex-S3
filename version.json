@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.31",
-  "notes": "OpenHaldex-S3 v1.1.31 (one-board-ble): ESP-NOW parks on channel 1 until the hotspot channel is known",
+  "version": "v1.1.32",
+  "notes": "OpenHaldex-S3 v1.1.32 (one-board-ble): follow the hotspot's current channel for ESP-NOW; Wi-Fi/ESP-NOW diagnostics",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

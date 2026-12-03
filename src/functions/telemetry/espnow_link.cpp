@@ -20,6 +20,11 @@ constexpr uint32_t kIntervalMs = 20;  // 50 Hz
 constexpr uint8_t kBroadcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 bool g_ready = false;
 uint16_t g_seq = 0;
+uint32_t g_sent = 0;
+uint32_t g_failed = 0;
+int32_t g_last_err = 0;
+uint32_t g_restarts = 0;
+uint32_t g_fail_streak = 0;
 
 void put16(uint8_t* p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 void put32(uint8_t* p, uint32_t v) {
@@ -87,6 +92,34 @@ void espnowLinkTick() {
     e[4] = 8;
     memcpy(e + 5, data[i], 8);
   }
-  (void)esp_now_send(kBroadcast, pkt, sizeof(pkt));  // best effort, no retries
+  // Best effort, no retries. A long run of refusals (e.g. ESP-NOW torn down
+  // under us by a Wi-Fi restart) re-initialises it.
+  const esp_err_t err = esp_now_send(kBroadcast, pkt, sizeof(pkt));
+  if (err == ESP_OK) {
+    g_sent++;
+    g_fail_streak = 0;
+  } else {
+    g_failed++;
+    g_last_err = (int32_t)err;
+    if (++g_fail_streak >= 100) {  // ~2 s at 50 Hz
+      LOG_WARN("espnow", "send failing (err=0x%x), restarting ESP-NOW", (unsigned)err);
+      esp_now_deinit();
+      g_ready = false;
+      g_fail_streak = 0;
+      g_restarts++;
+    }
+  }
 #endif
+}
+
+void espnowLinkGetStats(EspnowLinkStats& out) {
+  out.ready = g_ready;
+  uint8_t ch = 0;
+  wifi_second_chan_t second;
+  if ((WiFi.getMode() & WIFI_MODE_STA) != 0 && esp_wifi_get_channel(&ch, &second) != ESP_OK) ch = 0;
+  out.channel = ch;
+  out.sent = g_sent;
+  out.failed = g_failed;
+  out.lastError = g_last_err;
+  out.restarts = g_restarts;
 }

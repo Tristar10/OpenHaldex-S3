@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdint.h>
+
 // One-way ESP-NOW broadcast of the decoded telemetry (RaceChrono pseudo-PIDs
 // 0xFFFF0001-0004) to the powertrain logger board, which merges them with its
 // own engine values and is the RaceChrono device. Never receives anything.
@@ -15,3 +17,13 @@
 // there (channel 1 until a channel has been saved); a full scan runs about
 // once a minute in case the hotspot moved.
 void espnowLinkTick();  // from loop()
+
+struct EspnowLinkStats {
+  bool ready;          // esp_now initialised
+  uint8_t channel;     // radio channel the broadcast goes out on (0 = radio off)
+  uint32_t sent;       // esp_now_send accepted
+  uint32_t failed;     // esp_now_send refused
+  int32_t lastError;   // last esp_err_t from esp_now_send (0 = none)
+  uint32_t restarts;   // re-inits after repeated send errors
+};
+void espnowLinkGetStats(EspnowLinkStats& out);
