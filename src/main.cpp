@@ -337,12 +337,16 @@ static void applyStaPolicy(bool force_connect_attempt) {
   // hotspot is away (e.g. while cranking) the broadcast would wander. Probe
   // only the hotspot's last channel, which keeps the radio and OHT1 parked
   // there; every 6th attempt (~1 min) scans everything in case it moved.
-  const uint8_t known_ch = storageGetWifiStaChannel();  // cleared when the hotspot changes
-  const bool full_scan = (known_ch == 0) || (g_sta_attempts % 6 == 5);
+  // With no channel saved yet (hotspot never joined on this firmware, or it
+  // changed), park on channel 1, where TT-Engine's hop starts: the first
+  // attempt after boot and every 6th one still scan all channels.
+  const uint8_t saved_ch = storageGetWifiStaChannel();  // cleared when the hotspot changes
+  const uint8_t park_ch = saved_ch != 0 ? saved_ch : 1;
+  const bool full_scan = (g_sta_attempts % 6) == (saved_ch != 0 ? 5 : 0);
   g_sta_attempts++;
-  LOG_INFO("wifi", "STA connect attempt ssid=%s ch=%u", ssid.c_str(), full_scan ? 0 : known_ch);
+  LOG_INFO("wifi", "STA connect attempt ssid=%s ch=%u", ssid.c_str(), full_scan ? 0 : park_ch);
   WiFi.disconnect(false, false);
-  WiFi.begin(ssid.c_str(), pass.c_str(), full_scan ? 0 : known_ch);
+  WiFi.begin(ssid.c_str(), pass.c_str(), full_scan ? 0 : park_ch);
   g_sta_last_attempt_ms = now;
   g_sta_last_attempt_ssid = ssid;
 }

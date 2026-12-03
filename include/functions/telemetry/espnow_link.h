@@ -12,5 +12,6 @@
 // hotspot's while joined) at 50 Hz. Needs the Wi-Fi radio on (a hotspot
 // configured); starts itself once it is. While the hotspot is away, reconnect
 // attempts probe only its last channel (saved in NVS), so OHT1 keeps going out
-// there; a full scan runs about once a minute in case the hotspot moved.
+// there (channel 1 until a channel has been saved); a full scan runs about
+// once a minute in case the hotspot moved.
 void espnowLinkTick();  // from loop()

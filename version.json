@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.30",
-  "notes": "OpenHaldex-S3 v1.1.30 (one-board-ble): cockpit stream at 50 Hz",
+  "version": "v1.1.31",
+  "notes": "OpenHaldex-S3 v1.1.31 (one-board-ble): ESP-NOW parks on channel 1 until the hotspot channel is known",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }
