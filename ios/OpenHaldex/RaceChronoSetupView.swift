@@ -56,8 +56,10 @@ struct RaceChronoSetupView: View {
         ]),
         Packet(pid: 0xFFFF_0005, title: "Engine (TT-Engine only)", channels: [
             Channel(name: "Engine torque", unit: "Nm", equation: "bytesToInt(raw, 0, 2)"),
+            Channel(name: "Boost incl. vacuum (TT-Engine v0.1.25+)", unit: "bar", equation: "bytesToInt(raw, 2, 2) / 1000.0"),
+            Channel(name: "Boost incl. vacuum, psi (v0.1.25+)", unit: "psi", equation: "bytesToInt(raw, 2, 2) * 0.0145038"),
             Channel(name: "Relative MAP", unit: "mbar", equation: "bytesToUint(raw, 4, 2)"),
-            Channel(name: "Boost (gauge)", unit: "bar", equation: "G * 0.02"),
+            Channel(name: "Boost (0 and up only)", unit: "bar", equation: "G * 0.02"),
             Channel(name: "Selector (5 P, 6 R, 7 N, 8 D, 9 S)", unit: "number", equation: "bitsToUint(raw, 60, 4)"),
         ]),
         Packet(pid: 0xFFFF_0006, title: "Ignition (TT-Engine only)", channels: [
