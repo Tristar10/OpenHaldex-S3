@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.41",
-  "notes": "OpenHaldex-S3 v1.1.41 (one-board-ble): engine channels off TTG1 (TT-Engine owns them); coredump partition",
+  "version": "v1.1.42",
+  "notes": "OpenHaldex-S3 v1.1.42 (one-board-ble): TTG1 carries rpm, pedal, temps again; boost, gear, oil pressure, selector off; coredump partition",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

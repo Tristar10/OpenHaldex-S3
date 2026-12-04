@@ -175,11 +175,16 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   if (test) {
     len = buildTestValues(buf, len, count, now);
   } else {
-  // Engine channels (1 rpm, 3 pedal, 5-8, 13 gear, 18 oil pressure, 31
-  // selector) are owned by the TT-Engine board; the MMI locks each channel to
-  // one sender, so OpenHaldex no longer sends them. BLE/RaceChrono still has them.
+  // Boost (8), gear (13) and selector (31) are owned by the TT-Engine board
+  // (OBD polling); oil pressure (18) can't be read on this car. The MMI locks
+  // each channel to one sender. BLE/RaceChrono still gets everything.
+  len = addValue(buf, len, count, CH_RPM, received_vehicle_rpm);
   len = addValue(buf, len, count, CH_SPEED, received_vehicle_speed);
+  len = addValue(buf, len, count, CH_PEDAL, constrain(received_pedal_value, 0.0f, 100.0f));
   len = addValue(buf, len, count, CH_TORQUE, received_engine_torque_nm);
+  len = addValue(buf, len, count, CH_COOLANT, received_coolant_temp_c);
+  len = addValue(buf, len, count, CH_OIL, received_oil_temp_c);
+  len = addValue(buf, len, count, CH_IAT, received_intake_air_temp_c);
   len = addValue(buf, len, count, CH_HALDEX_REQ, lock_target);
   len = addValue(buf, len, count, CH_HALDEX_ACT, received_haldex_engagement);
   len = addValue(buf, len, count, CH_MODE, (float)(int)openhaldexEffectiveMode());
