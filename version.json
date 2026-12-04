@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.38",
-  "notes": "OpenHaldex-S3 v1.1.38 (one-board-ble): restart the Wi-Fi radio after 60 s off the hotspot",
+  "version": "v1.1.39",
+  "notes": "OpenHaldex-S3 v1.1.39 (one-board-ble): link-drop event counters in /api/network",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

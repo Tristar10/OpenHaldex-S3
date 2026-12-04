@@ -527,6 +527,10 @@ void mmiLinkTickImpl() {
       LOG_INFO("mmi", "link up, head unit %s:%u answering", gateway.toString().c_str(), (unsigned)g_port);
     } else {
       LOG_WARN("mmi", "link lost, probing udp %u-%u again", (unsigned)kPortFirst, (unsigned)kPortLast);
+      portENTER_CRITICAL(&g_stats_mux);
+      g_stats.linkLost++;
+      g_stats.lastLostMs = now ? now : 1;
+      portEXIT_CRITICAL(&g_stats_mux);
     }
     was_linked = linked;
   }

@@ -53,7 +53,7 @@ struct SignalsView: View {
                     data = try await model.get("/api/signals")
                     error = nil
                 } catch {
-                    self.error = "Couldn't read /api/signals (firmware v1.1.17 or newer needed)."
+                    self.error = "Couldn't read signals: \(error.localizedDescription)"
                 }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             } while !Task.isCancelled

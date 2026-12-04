@@ -33,7 +33,7 @@ struct BootsView: View {
             data = try await model.get("/api/boots")
             error = nil
         } catch {
-            self.error = "Couldn't read /api/boots (firmware v1.1.20 or newer needed)."
+            self.error = "Couldn't read boot history: \(error.localizedDescription)"
         }
     }
 

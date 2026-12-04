@@ -24,6 +24,11 @@
 #include "functions/diag/uds.h"
 
 #include <optional>
+
+// Link-drop counters kept by the Wi-Fi maintain task (main.cpp).
+extern uint32_t g_radio_restarts, g_radio_restart_last_ms, g_sta_drops, g_sta_drop_last_ms;
+extern uint32_t g_tx_stall_recoveries, g_tx_stall_last_ms;
+
 #include <esp_timer.h>
 #include "soc/rtc_cntl_reg.h"
 
@@ -1884,6 +1889,21 @@ static void handleNetworkGet(ApiReq* request) {
   e["lastError"] = en.lastError;
   e["restarts"] = en.restarts;
   doc["staChannelSaved"] = storageGetWifiStaChannel();
+  // What broke the cockpit link, and when (seconds ago; absent = never).
+  {
+    const uint32_t now = millis();
+    JsonObject ev = doc["events"].to<JsonObject>();
+    ev["uptimeS"] = now / 1000;
+    auto put = [&](const char* name, uint32_t count, uint32_t last_ms) {
+      JsonObject o = ev[name].to<JsonObject>();
+      o["count"] = count;
+      if (last_ms) o["agoS"] = (now - last_ms) / 1000;
+    };
+    put("staDrops", g_sta_drops, g_sta_drop_last_ms);
+    put("txStalls", g_tx_stall_recoveries, g_tx_stall_last_ms);
+    put("radioRestarts", g_radio_restarts, g_radio_restart_last_ms);
+    put("linkLost", mmi.linkLost, mmi.lastLostMs);
+  }
 
   sendJson(request, 200, doc);
 }

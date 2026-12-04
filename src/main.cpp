@@ -3,7 +3,11 @@
 
 #include "functions/api/api.h"  // defines OH_ENABLE_WEB (default 1)
 
-uint32_t g_radio_restarts = 0;       // Wi-Fi radio power-cycles after 60 s unjoined
+uint32_t g_radio_restarts = 0;
+uint32_t g_radio_restart_last_ms = 0;
+uint32_t g_sta_drops = 0;          // STA connected -> disconnected
+uint32_t g_sta_drop_last_ms = 0;
+uint32_t g_tx_stall_last_ms = 0;       // Wi-Fi radio power-cycles after 60 s unjoined
 uint32_t g_tx_stall_recoveries = 0;  // Wi-Fi TX-stall rejoins (one-board build)
 
 #if OH_ENABLE_WEB
@@ -423,6 +427,7 @@ static void wifiTxStallCheck() {
   }
   strikes = 0;
   g_tx_stall_recoveries++;
+  g_tx_stall_last_ms = millis();
   Serial.printf("[WIFI] TX stall (espnow=%d mmi=%d), rejoining hotspot (#%lu)\n", en_stuck ? 1 : 0,
                 mmi_stuck ? 1 : 0, (unsigned long)g_tx_stall_recoveries);
   LOG_WARN("wifi", "TX stall, rejoining hotspot (#%lu)", (unsigned long)g_tx_stall_recoveries);
@@ -450,6 +455,8 @@ static void wifiStaMaintainTask(void* arg) {
       if (now_connected) {
         LOG_INFO("wifi", "STA connected ip=%s", WiFi.localIP().toString().c_str());
       } else {
+        g_sta_drops++;
+        g_sta_drop_last_ms = millis();
         LOG_WARN("wifi", "STA disconnected");
       }
       last_connected = now_connected;
@@ -468,6 +475,7 @@ static void wifiStaMaintainTask(void* arg) {
         down_since_ms = now;
       } else if (now - down_since_ms >= kRadioRestartAfterMs) {
         g_radio_restarts++;
+        g_radio_restart_last_ms = millis();
         Serial.printf("[WIFI] not joined for %lus, restarting the radio (#%lu)\n",
                       (unsigned long)((now - down_since_ms) / 1000), (unsigned long)g_radio_restarts);
         LOG_WARN("wifi", "not joined for 60 s, restarting the radio (#%lu)", (unsigned long)g_radio_restarts);

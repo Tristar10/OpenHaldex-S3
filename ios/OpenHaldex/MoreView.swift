@@ -317,6 +317,20 @@ struct WifiView: View {
             } footer: {
                 Text("UDP to the hotspot gateway. Until the head unit answers, probes step through ports 49153–49162 (shared with wireless CarPlay); then 20 Hz on the port that answered.")
             }
+            if !net["events"].dict.isEmpty {
+                let ev = net["events"]
+                Section {
+                    eventRow("Cockpit link lost", ev["linkLost"])
+                    eventRow("Hotspot dropped the board", ev["staDrops"])
+                    eventRow("Wi-Fi TX stall (rejoined)", ev["txStalls"])
+                    eventRow("Wi-Fi radio restarted", ev["radioRestarts"])
+                    ValueRow("Board up for", ago(ev["uptimeS"].intValue))
+                } header: {
+                    SectionTitle("Link drops since boot")
+                } footer: {
+                    Text("Link lost alone = the head unit (tt-zoom) stopped answering. With a hotspot drop = the MMI hotspot dropped the board. With a TX stall = the board's Wi-Fi stopped sending and rejoined.")
+                }
+            }
             Section {
                 TextField("Send to (blank = hotspot gateway)", text: $mmiTarget)
                     .keyboardType(.decimalPad).autocorrectionDisabled()
@@ -346,5 +360,16 @@ struct WifiView: View {
                 mmiTarget = j["mmiTarget"].stringValue
             }
         }
+    }
+}
+
+extension WifiView {
+    func eventRow(_ title: String, _ e: JSON) -> some View {
+        let n = e["count"].intValue
+        return ValueRow(title, n == 0 ? "0" : "\(n) · last \(ago(e["agoS"].intValue)) ago")
+    }
+
+    func ago(_ s: Int) -> String {
+        s < 60 ? "\(s) s" : s < 3600 ? "\(s / 60) min \(s % 60) s" : "\(s / 3600) h \(s / 60 % 60) min"
     }
 }

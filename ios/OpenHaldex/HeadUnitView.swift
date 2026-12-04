@@ -69,7 +69,7 @@ struct HeadUnitView: View {
                     data = try await model.get("/api/mmi/hu")
                     error = nil
                 } catch {
-                    self.error = "Couldn't read /api/mmi/hu (firmware v1.1.28+ needed)."
+                    self.error = "Couldn't read head-unit stats: \(error.localizedDescription)"
                 }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
