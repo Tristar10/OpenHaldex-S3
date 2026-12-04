@@ -40,6 +40,7 @@ uint32_t g_tx_stall_recoveries = 0;  // Wi-Fi TX-stall rejoins (one-board build)
 #include "functions/presets/presets.h"
 
 #include <esp_heap_caps.h>
+#include <esp_wifi.h>
 
 #if OH_ENABLE_WEB
 static AsyncWebServer server(80);
@@ -323,6 +324,14 @@ static void applyStaPolicy(bool force_connect_attempt) {
 
   if (!g_wifi_on) {
     WiFi.mode(WIFI_STA);
+    // 802.11b/g only, no 802.11n: v1.1.45 logs showed unicast to the MMI
+    // stop being acked (head unit silent ~1 s, then the TX queue refuses
+    // everything) while ESP-NOW broadcasts still went out: the pattern of a
+    // stuck 11n block-ack (A-MPDU) session. b/g has none; 54 Mbit/s is far
+    // more than this link's few KB/s.
+    if (esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G) != ESP_OK) {
+      LOG_WARN("wifi", "could not limit STA to 802.11b/g");
+    }
     WiFi.setSleep(false);
     // Reconnects are ours (below), so a lost hotspot never triggers the
     // library's all-channel rescan loop.
@@ -422,7 +431,8 @@ static void wifiTxStallCheck() {
   last_mmi_sent = mm.sent;
   last_mmi_fail = mm.sendFail;
   strikes = (en_stuck || mmi_stuck) ? strikes + 1 : 0;
-  if (strikes < 2) {
+  // Checked every 500 ms: three in a row = ~1.5 s with every send refused.
+  if (strikes < 3) {
     return;
   }
   strikes = 0;
@@ -460,7 +470,17 @@ static void wifiStaMaintainTask(void* arg) {
   applyStaPolicy(true);
   bool last_connected = false;
   uint32_t down_since_ms = 0;
+  uint8_t tick = 0;
   for (;;) {
+    // The stall check runs every 500 ms; the hotspot policy (NVS reads,
+    // reconnects, radio restart) keeps its 2 s cadence.
+    if ((tick++ & 3) != 0) {
+      if (g_wifi_on && WiFi.status() == WL_CONNECTED) {
+        wifiTxStallCheck();
+      }
+      vTaskDelay(pdMS_TO_TICKS(500));
+      continue;
+    }
     applyStaPolicy(false);
     const bool now_connected = g_wifi_on && (WiFi.status() == WL_CONNECTED);
     if (now_connected != last_connected) {
@@ -499,7 +519,7 @@ static void wifiStaMaintainTask(void* arg) {
         down_since_ms = millis();
       }
     }
-    vTaskDelay(pdMS_TO_TICKS(2000));  // also completes a pending scan promptly
+    vTaskDelay(pdMS_TO_TICKS(500));  // also completes a pending scan promptly
   }
 }
 

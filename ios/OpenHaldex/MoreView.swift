@@ -318,20 +318,20 @@ struct WifiView: View {
             } header: {
                 SectionTitle("MMI gauge link")
             } footer: {
-                Text("UDP to the hotspot gateway. Until the head unit answers, probes step through ports 49153–49162 (shared with wireless CarPlay); then 20 Hz on the port that answered.")
+                Text("UDP to the hotspot gateway. Until the head unit answers, probes step through ports 49153–49162 (shared with wireless CarPlay); then 25 Hz on the port that answered.")
             }
             if !net["events"].dict.isEmpty {
                 let ev = net["events"]
                 Section {
                     eventRow("Cockpit link lost", ev["linkLost"])
                     eventRow("Hotspot dropped the board", ev["staDrops"])
-                    eventRow("Wi-Fi TX stall (rejoined)", ev["txStalls"])
+                    eventRow("Wi-Fi TX stall (radio restarted)", ev["txStalls"])
                     eventRow("Wi-Fi radio restarted", ev["radioRestarts"])
                     ValueRow("Board up for", ago(ev["uptimeS"].intValue))
                 } header: {
                     SectionTitle("Link drops since boot")
                 } footer: {
-                    Text("Link lost alone = the head unit (tt-zoom) stopped answering. With a hotspot drop = the MMI hotspot dropped the board. With a TX stall = the board's Wi-Fi stopped sending and rejoined.")
+                    Text("Link lost alone = the head unit (tt-zoom) stopped answering. With a hotspot drop = the MMI hotspot dropped the board. With a TX stall = the board's Wi-Fi stopped sending and restarted its radio.")
                 }
             }
             Section {

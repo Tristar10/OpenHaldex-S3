@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.45",
-  "notes": "OpenHaldex-S3 v1.1.45 (one-board-ble): Wi-Fi stall diagnostics (onset snapshot + resume in the log); optional fast cockpit frame; instant radio restart on stall",
+  "version": "v1.1.46",
+  "notes": "OpenHaldex-S3 v1.1.46 (one-board-ble): STA 802.11b/g only (stuck 11n block-ack suspect); TX stall caught in ~1.5 s; stall diagnostics",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }
