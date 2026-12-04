@@ -47,7 +47,31 @@ void rpmDiagNote(uint32_t id, uint8_t bus, uint16_t value) {
   d.bus = bus;
   portEXIT_CRITICAL(&g_rpm_diag_mux);
 }
+CanIdWatch g_watch[2][2] = {};
+uint32_t g_watch_last_us[2][2] = {};
+
+inline void idWatchNote(uint32_t id, uint8_t bus) {
+  int k = id == 0x0A8 ? 0 : (id == 0x187 ? 1 : -1);
+  if (k < 0) return;
+  const uint32_t now_us = (uint32_t)esp_timer_get_time();
+  portENTER_CRITICAL(&g_rpm_diag_mux);
+  CanIdWatch& w = g_watch[k][bus];
+  if (g_watch_last_us[k][bus] != 0) {
+    const uint32_t dt = now_us - g_watch_last_us[k][bus];
+    if (dt > w.dtMaxUs) w.dtMaxUs = dt;
+  }
+  g_watch_last_us[k][bus] = now_us;
+  w.frames++;
+  portEXIT_CRITICAL(&g_rpm_diag_mux);
+}
 }  // namespace
+
+void canIdWatchTake(CanIdWatch out[2][2]) {
+  portENTER_CRITICAL(&g_rpm_diag_mux);
+  memcpy(out, g_watch, sizeof(g_watch));
+  memset(g_watch, 0, sizeof(g_watch));
+  portEXIT_CRITICAL(&g_rpm_diag_mux);
+}
 
 void canRpmDiagTake(CanRpmDiag& out) {
   portENTER_CRITICAL(&g_rpm_diag_mux);
@@ -415,6 +439,7 @@ void parseCAN_chs(void* arg) {
       const uint32_t now_ms = millis();
       powerTrackChassisFrame(rx_msg_chs(), now_ms);
       canviewCacheFrame(rx_msg_chs(), 0);
+      idWatchNote(rx_msg_chs().identifier, 0);
       signalSeenTrack(rx_msg_chs().identifier, 0, now_ms);
       apply_mode_trigger_from_frame(rx_msg_chs(), 0, now_ms);
 
@@ -718,6 +743,7 @@ void parseCAN_hdx(void* arg) {
       lastCANHaldexTick = millis();
       const bool suppress_internal_diag = diagUdsObserveHaldexFrame(rx_msg_hdx());
       canviewCacheFrame(rx_msg_hdx(), 1);
+      idWatchNote(rx_msg_hdx().identifier, 1);
       const uint32_t now_ms = millis();
       signalSeenTrack(rx_msg_hdx().identifier, 1, now_ms);
       apply_mode_trigger_from_frame(rx_msg_hdx(), 1, now_ms);

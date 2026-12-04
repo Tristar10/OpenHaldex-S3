@@ -33,3 +33,10 @@ struct CanRpmDiag {
   uint16_t value;
 };
 void canRpmDiagTake(CanRpmDiag& out);
+// Raw arrival of the two engine-speed ids (0x0A8 MO_Drehzahl_01, 0x187
+// MO_Drehzahl_VM) on each bus, whatever the mapping: [id][bus].
+struct CanIdWatch {
+  uint32_t frames;
+  uint32_t dtMaxUs;
+};
+void canIdWatchTake(CanIdWatch out[2][2]);

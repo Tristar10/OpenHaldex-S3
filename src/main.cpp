@@ -617,6 +617,11 @@ static void memDiagTick() {
                     (unsigned long)rd.id, rd.bus ? "haldex" : "chassis", (unsigned)rd.value, rd.frames / secs,
                     rd.changes / secs, rd.dtMinUs / 1000.0f, rd.dtN ? rd.dtSumUs / 1000.0f / rd.dtN : 0.0f,
                     rd.dtMaxUs / 1000.0f, (unsigned long)rd.gaps50);
+      CanIdWatch w[2][2];
+      canIdWatchTake(w);
+      Serial.printf("[RPMIDS] 0x0A8 chs=%.1f/s max=%.1fms hdx=%.1f/s max=%.1fms | 0x187 chs=%.1f/s max=%.1fms hdx=%.1f/s max=%.1fms\n",
+                    w[0][0].frames / secs, w[0][0].dtMaxUs / 1000.0f, w[0][1].frames / secs, w[0][1].dtMaxUs / 1000.0f,
+                    w[1][0].frames / secs, w[1][0].dtMaxUs / 1000.0f, w[1][1].frames / secs, w[1][1].dtMaxUs / 1000.0f);
     }
     Serial.printf("[MMI] stall_recoveries=%lu radio_restarts=%lu ", (unsigned long)g_tx_stall_recoveries,
                   (unsigned long)g_radio_restarts);
