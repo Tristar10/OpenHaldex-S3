@@ -387,15 +387,65 @@ void readIncoming(IPAddress gateway) {
 // Called from loop() (~100 Hz). Never blocks: one non-blocking UDP send at
 // most per call, plus draining any queued acks. Keeps its state in statics so
 // it needs no task of its own (saves a 4 KB stack).
+// Fast frame (off by default): rpm, pedal, speed only, flags bit1, sent
+// between the full frames. Same seq/ack stream as the full frames.
+volatile uint8_t g_fast_hz = 0;
+volatile uint32_t g_fast_gw = 0;  // gateway while linked, else 0
+
+size_t buildFastDatagram(uint8_t* buf, uint16_t seq) {
+  memcpy(buf, "TTG1", 4);
+  put32(buf + 4, kKey);
+  put16(buf + 8, seq);
+  buf[10] = 0x02;  // flags: bit1 = fast frame (subset of channels)
+  uint8_t count = 0;
+  size_t len = 12;
+  len = addValue(buf, len, count, CH_RPM, received_vehicle_rpm);
+  len = addValue(buf, len, count, CH_PEDAL, constrain(received_pedal_value, 0.0f, 100.0f));
+  len = addValue(buf, len, count, CH_SPEED, received_vehicle_speed);
+  buf[11] = count;
+  return len;
+}
+
 void mmiLinkTickImpl() {
   static uint16_t seq = 0;
   static uint32_t sent = 0;
   static bool was_linked = false;
   static uint32_t last_gateway = 0;
   static uint32_t next_due_ms = 0;
+  static uint32_t next_fast_ms = 0;
 
   const uint32_t now = millis();
   if ((int32_t)(now - next_due_ms) < 0) {
+    const uint8_t hz = g_fast_hz;
+    const uint32_t gw = g_fast_gw;
+    // Skip if the full frame is due within 4 ms: it carries the same values.
+    if (hz == 0 || gw == 0 || testActive(now) || (int32_t)(now - next_fast_ms) < 0 ||
+        (int32_t)(next_due_ms - now) <= 4) {
+      return;
+    }
+    next_fast_ms = now + 1000 / hz;
+    const IPAddress gateway(gw);
+    readIncoming(gateway);
+    uint8_t fbuf[12 + 6 * 3];
+    const size_t flen = buildFastDatagram(fbuf, seq);
+    bool ok = false;
+    if (g_udp.beginPacket(gateway, g_port) == 1) {
+      g_udp.write(fbuf, flen);
+      ok = g_udp.endPacket() == 1;
+    }
+    portENTER_CRITICAL(&g_stats_mux);
+    if (ok) {
+      sent++;
+      g_sent_seq[seq % kRing] = seq;
+      g_sent_ms[seq % kRing] = now;
+      g_stats.sent = sent;
+    } else {
+      g_stats.sendFail++;
+    }
+    portEXIT_CRITICAL(&g_stats_mux);
+    if (ok) {
+      seq++;
+    }
     return;
   }
 
@@ -421,6 +471,7 @@ void mmiLinkTickImpl() {
     g_stats.linked = false;
     g_stats.gateway = 0;
     portEXIT_CRITICAL(&g_stats_mux);
+    g_fast_gw = 0;
     if (was_linked) {
       LOG_WARN("mmi", "link down (STA disconnected)");
       was_linked = false;
@@ -488,6 +539,10 @@ void mmiLinkTickImpl() {
   // advancing would show up as "lost" on the head unit after every sweep.
   if (linked) {
     seq++;
+  }
+  g_fast_gw = linked ? (uint32_t)gateway : 0;
+  if (g_fast_hz != 0) {
+    next_fast_ms = now + 1000 / g_fast_hz;  // fast frames fill the gap after this one
   }
 
   static uint32_t last_catalog_ms = 0;
@@ -575,6 +630,7 @@ void mmiLinkInit() {
   }
   g_started = true;
   mmiLinkSetTarget(storageGetMmiTarget());
+  mmiLinkSetFastHz(storageGetMmiFastHz());
   LOG_INFO("mmi", "MMI link ready, udp %u-%u to STA gateway", (unsigned)kPortFirst, (unsigned)kPortLast);
 }
 
@@ -602,6 +658,13 @@ bool mmiLinkSetTarget(const String& ip) {
   LOG_WARN("mmi", "bench target override %s (not the STA gateway)", ip.c_str());
   return true;
 }
+
+void mmiLinkSetFastHz(uint8_t hz) {
+  g_fast_hz = (hz == 50 || hz == 100) ? hz : 0;
+  LOG_INFO("mmi", "fast frame %u Hz", (unsigned)g_fast_hz);
+}
+
+uint8_t mmiLinkGetFastHz() { return g_fast_hz; }
 
 void mmiLinkTick() {
   if (g_started) {

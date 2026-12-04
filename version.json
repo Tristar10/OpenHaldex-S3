@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.43",
-  "notes": "OpenHaldex-S3 v1.1.43 (one-board-ble): Wi-Fi TX stall restarts the radio at once (seconds, not ~70 s); stall snapshot in the log",
+  "version": "v1.1.44",
+  "notes": "OpenHaldex-S3 v1.1.44 (one-board-ble): optional 50/100 Hz fast frame (rpm, pedal, speed) to the MMI; instant radio restart on Wi-Fi TX stall",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

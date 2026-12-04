@@ -38,3 +38,5 @@ void storageSetWifiApPassword(const String& pass);
 void storageClearWifiApPassword();
 String storageGetMmiTarget();
 void storageSetMmiTarget(const String& ip);  // empty clears
+uint8_t storageGetMmiFastHz();               // 0 off, 50, 100
+void storageSetMmiFastHz(uint8_t hz);

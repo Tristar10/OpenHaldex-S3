@@ -1037,3 +1037,12 @@ void storageSetMmiTarget(const String& ip) {
   }
   LOG_INFO("storage", "MMI target override %s", ip.length() ? ip.c_str() : "cleared");
 }
+
+uint8_t storageGetMmiFastHz() {
+  return pref.getUChar("mmiFastHz", 0);
+}
+
+void storageSetMmiFastHz(uint8_t hz) {
+  pref.putUChar("mmiFastHz", hz);
+  LOG_INFO("storage", "MMI fast frame %u Hz", (unsigned)hz);
+}

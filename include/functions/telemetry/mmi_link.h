@@ -27,6 +27,10 @@ bool mmiLinkSetTarget(const String& ip);
 // 22 and 23 stay real so MMI commands can still be checked.
 void mmiLinkTestPattern(uint16_t seconds);
 uint32_t mmiLinkTestPatternRemainingMs();
+// Fast frame: between the full 25 Hz frames, a small TTG1 (flags bit1) with
+// only rpm, pedal and speed, at 50 or 100 Hz (Motor_1's own rate). 0 = off.
+void mmiLinkSetFastHz(uint8_t hz);
+uint8_t mmiLinkGetFastHz();
 
 struct MmiLinkStats {
   bool staConnected;

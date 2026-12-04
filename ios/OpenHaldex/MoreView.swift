@@ -252,6 +252,9 @@ struct WifiView: View {
     @State private var password = ""
     @State private var staEnabled = true
     @State private var mmiTarget = ""
+    @State private var fastHz = 0
+    @State private var fastLoaded = false
+    @State private var serverHz = 0
     @State private var net = JSON(nil)
 
     var body: some View {
@@ -332,6 +335,25 @@ struct WifiView: View {
                 }
             }
             Section {
+                Picker("Fast rpm / pedal / speed", selection: $fastHz) {
+                    Text("Off").tag(0)
+                    Text("50 Hz").tag(50)
+                    Text("100 Hz (car rate)").tag(100)
+                }
+                .disabled(!fastLoaded)
+                .onChange(of: fastHz) { _, hz in
+                    guard fastLoaded, hz != serverHz else { return }
+                    serverHz = hz
+                    model.perform(hz == 0 ? "Fast frames off" : "Fast frames \(hz) Hz") {
+                        try await model.post("/api/wifi", ["mmiFastHz": hz])
+                    }
+                }
+            } header: {
+                SectionTitle("Cockpit update rate")
+            } footer: {
+                Text("Off: everything at 25 Hz. On: rpm, pedal and speed also go out in small extra frames between the full ones. 100 Hz matches how often the car itself sends rpm. Turn it off if the cockpit link starts dropping.")
+            }
+            Section {
                 TextField("Send to (blank = hotspot gateway)", text: $mmiTarget)
                     .keyboardType(.decimalPad).autocorrectionDisabled()
                 Button("Save bench target") {
@@ -358,6 +380,9 @@ struct WifiView: View {
                 ssid = j["ssid"].stringValue
                 staEnabled = j["staEnabled"].bool ?? true
                 mmiTarget = j["mmiTarget"].stringValue
+                serverHz = j["mmiFastHz"].intValue
+                fastHz = serverHz
+                fastLoaded = true
             }
         }
     }

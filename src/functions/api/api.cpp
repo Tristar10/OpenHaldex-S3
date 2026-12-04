@@ -1778,6 +1778,7 @@ static void handleWifiGet(ApiReq* request) {
   doc["ssid"] = ssid;
   doc["staEnabled"] = storageGetWifiStaEnabled();
   doc["mmiTarget"] = storageGetMmiTarget();
+  doc["mmiFastHz"] = mmiLinkGetFastHz();
   doc["apPasswordSet"] = storageGetWifiApPassword(ap_pass) && ap_pass.length() >= 8 && ap_pass.length() <= 63;
   sendJson(request, 200, doc);
 }
@@ -1833,6 +1834,16 @@ static void handleWifiPost(ApiReq* request, const String& body) {
       return;
     }
     storageSetMmiTarget(target);
+  }
+
+  if (doc.containsKey("mmiFastHz")) {
+    const int hz = doc["mmiFastHz"] | 0;
+    if (hz != 0 && hz != 50 && hz != 100) {
+      sendError(request, 400, "mmiFastHz must be 0, 50 or 100");
+      return;
+    }
+    mmiLinkSetFastHz((uint8_t)hz);
+    storageSetMmiFastHz((uint8_t)hz);
   }
 
   if (doc.containsKey("staEnabled")) {
