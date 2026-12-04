@@ -175,27 +175,15 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   if (test) {
     len = buildTestValues(buf, len, count, now);
   } else {
-  len = addValue(buf, len, count, CH_RPM, received_vehicle_rpm);
+  // Engine channels (1 rpm, 3 pedal, 5-8, 13 gear, 18 oil pressure, 31
+  // selector) are owned by the TT-Engine board; the MMI locks each channel to
+  // one sender, so OpenHaldex no longer sends them. BLE/RaceChrono still has them.
   len = addValue(buf, len, count, CH_SPEED, received_vehicle_speed);
-  len = addValue(buf, len, count, CH_PEDAL, constrain(received_pedal_value, 0.0f, 100.0f));
   len = addValue(buf, len, count, CH_TORQUE, received_engine_torque_nm);
-  len = addValue(buf, len, count, CH_COOLANT, received_coolant_temp_c);
-  len = addValue(buf, len, count, CH_OIL, received_oil_temp_c);
-  len = addValue(buf, len, count, CH_IAT, received_intake_air_temp_c);
-  if (received_vehicle_boost_valid) {
-    len = addValue(buf, len, count, CH_BOOST, received_vehicle_boost / 10.0f);
-  }
   len = addValue(buf, len, count, CH_HALDEX_REQ, lock_target);
   len = addValue(buf, len, count, CH_HALDEX_ACT, received_haldex_engagement);
   len = addValue(buf, len, count, CH_MODE, (float)(int)openhaldexEffectiveMode());
-  len = addValue(buf, len, count, CH_GEAR, received_gear_number);
-  if (last_getriebe11_ms != 0 && (millis() - last_getriebe11_ms) < 1000) {
-    len = addValue(buf, len, count, CH_SELECTOR, received_gear_selector);
-  }
   len = addValue(buf, len, count, CH_TRANS, received_trans_temp_c);
-  if (received_oil_pressure_decibar >= 0) {
-    len = addValue(buf, len, count, CH_OIL_PRESS, received_oil_pressure_decibar / 10.0f);
-  }
   if (received_haldex_clutch_temp_valid) {
     len = addValue(buf, len, count, CH_CLUTCH_TEMP, received_haldex_clutch_temp_c);
   }

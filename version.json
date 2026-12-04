@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.40",
-  "notes": "OpenHaldex-S3 v1.1.40 (one-board-ble): coredump partition to catch the interrupt-watchdog crash; link-drop counters",
+  "version": "v1.1.41",
+  "notes": "OpenHaldex-S3 v1.1.41 (one-board-ble): engine channels off TTG1 (TT-Engine owns them); coredump partition",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }
