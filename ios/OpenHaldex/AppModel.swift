@@ -6,6 +6,8 @@ import SwiftUI
 /// polled every 5 s (and refreshed right after every change / pull-to-refresh).
 @MainActor
 final class AppModel: ObservableObject {
+    /// One instance for the UI and the Siri/Shortcuts intents (same BLE link).
+    static let shared = AppModel()
     let api = BLEApi()
     /// Optional TT-Engine powertrain board (second BLE peripheral).
     let engine = EngineLink()

@@ -59,6 +59,7 @@ final class PresetStore: ObservableObject {
         let a = j["active"].intValue
         active = a == 255 ? nil : a
         custom = j["custom"].boolValue
+        OpenHaldexShortcuts.updateAppShortcutParameters()  // Siri learns the preset names
     }
 
     func apply(_ item: PresetItem, model: AppModel) {

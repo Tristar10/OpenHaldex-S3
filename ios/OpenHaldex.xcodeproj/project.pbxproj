@@ -25,6 +25,7 @@
 		95812805EFC4E86084F663CF /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 625A3939934C07E954935687 /* SetupView.swift */; };
 		9D0F5DFE9CC5A71CEC5F4F5C /* EngineSetupViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81D5615237ED895DAAE4766A /* EngineSetupViews.swift */; };
 		AE0FF10258403E322FA5644A /* BLEApi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70FB61DA7D97D19C279D9CFE /* BLEApi.swift */; };
+		B596D251E061F9A6A5A5F74C /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 349E0C739FC7DAFE7ADDB626 /* Intents.swift */; };
 		BDA26310D9B77358EA0CF391 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB99B7A530E9B30895548B4 /* AppModel.swift */; };
 		CE767F1AC720A42DA3E55D21 /* SignalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9599C24654EF53E2EFF7FC77 /* SignalsView.swift */; };
 		DF0D667EFFF3A293811E5C23 /* RaceChronoSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92DD57F073C4B5F2230629F2 /* RaceChronoSetupView.swift */; };
@@ -43,6 +44,7 @@
 		1E9F05D36C8D8E4F795B8C48 /* BootsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BootsView.swift; sourceTree = "<group>"; };
 		1EB5044CF7C391466E17B684 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		342ADED42F0DEFC36FA2380B /* HaldexVisual.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HaldexVisual.swift; sourceTree = "<group>"; };
+		349E0C739FC7DAFE7ADDB626 /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
 		37D1E309CE8A49ED7D4F6747 /* ModesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModesView.swift; sourceTree = "<group>"; };
 		593E0DBFDD24BD8213FAC4A1 /* gen5-mwb.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "gen5-mwb.json"; sourceTree = "<group>"; };
 		5E22EA95A0B10C42AAA04E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -98,6 +100,7 @@
 				6CF696F0E49925FD44FD68A3 /* HeadUnitView.swift */,
 				BD010A96C7656A60BEF67A73 /* HomeView.swift */,
 				FCE912CE6FD723F2534EC7B7 /* Info.plist */,
+				349E0C739FC7DAFE7ADDB626 /* Intents.swift */,
 				99BA09E828C74B2F4057CE2D /* JSON.swift */,
 				837A6B236729B86F4B0F2620 /* LaunchOverlay.swift */,
 				FF7167EA04DB401AA8AA3C29 /* LogViewerView.swift */,
@@ -208,6 +211,7 @@
 				7C2050682863C7E9A5798AC6 /* HaldexVisual.swift in Sources */,
 				7BAA326D201E9FF0E37B9318 /* HeadUnitView.swift in Sources */,
 				120E1CA7BD6304CB9E534C2C /* HomeView.swift in Sources */,
+				B596D251E061F9A6A5A5F74C /* Intents.swift in Sources */,
 				92A2B165B1327C31D42A33C4 /* JSON.swift in Sources */,
 				73C94EF30438EF3CEA158530 /* LaunchOverlay.swift in Sources */,
 				E833D7EFC1162A219060E64A /* LogViewerView.swift in Sources */,
@@ -304,7 +308,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.9.13;
+				MARKETING_VERSION = 0.9.14;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -365,7 +369,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.9.13;
+				MARKETING_VERSION = 0.9.14;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
