@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.42",
-  "notes": "OpenHaldex-S3 v1.1.42 (one-board-ble): TTG1 carries rpm, pedal, temps again; boost, gear, oil pressure, selector off; coredump partition",
+  "version": "v1.1.43",
+  "notes": "OpenHaldex-S3 v1.1.43 (one-board-ble): Wi-Fi TX stall restarts the radio at once (seconds, not ~70 s); stall snapshot in the log",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

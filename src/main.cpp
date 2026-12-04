@@ -428,11 +428,23 @@ static void wifiTxStallCheck() {
   strikes = 0;
   g_tx_stall_recoveries++;
   g_tx_stall_last_ms = millis();
-  Serial.printf("[WIFI] TX stall (espnow=%d mmi=%d), rejoining hotspot (#%lu)\n", en_stuck ? 1 : 0,
+  Serial.printf("[WIFI] TX stall (espnow=%d mmi=%d), restarting the radio (#%lu)\n", en_stuck ? 1 : 0,
                 mmi_stuck ? 1 : 0, (unsigned long)g_tx_stall_recoveries);
-  LOG_WARN("wifi", "TX stall, rejoining hotspot (#%lu)", (unsigned long)g_tx_stall_recoveries);
-  WiFi.disconnect(false, false);
-  vTaskDelay(pdMS_TO_TICKS(300));
+  // Snapshot for the cause: heap exhaustion vs radio/air (BLE coexistence,
+  // head unit not acking). Kept in the board log.
+  LOG_WARN("wifi", "TX stall #%lu: free_int=%u largest=%u rssi=%d ble_backlog=%d mmi_acks=%lu up=%lus",
+           (unsigned long)g_tx_stall_recoveries,
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), (int)WiFi.RSSI(),
+           racechronoBleBacklog() ? 1 : 0, (unsigned long)mm.acks, (unsigned long)(millis() / 1000));
+  LOG_WARN("wifi", "TX stall, restarting the radio (#%lu)", (unsigned long)g_tx_stall_recoveries);
+  // A rejoin alone does not free the stuck TX buffers: in the car (v1.1.42)
+  // the STA then stayed down until the 60 s radio restart below. Power the
+  // radio down and up straight away instead (~3 s gap instead of ~70 s).
+  WiFi.disconnect(true, false);
+  WiFi.mode(WIFI_OFF);
+  g_wifi_on = false;
+  vTaskDelay(pdMS_TO_TICKS(500));
   applyStaPolicy(true);
 }
 
