@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.39",
-  "notes": "OpenHaldex-S3 v1.1.39 (one-board-ble): link-drop event counters in /api/network",
+  "version": "v1.1.40",
+  "notes": "OpenHaldex-S3 v1.1.40 (one-board-ble): coredump partition to catch the interrupt-watchdog crash; link-drop counters",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

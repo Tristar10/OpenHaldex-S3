@@ -5,4 +5,7 @@ nvs,        data, nvs,      0x9000,   0x5000
 otadata,    data, ota,      0xe000,   0x2000
 ota_0,      app,  ota_0,    0x10000,  0x3C0000
 ota_1,      app,  ota_1,    0x3D0000, 0x3C0000
-littlefs,   data, spiffs,   0x790000, 0x870000
+littlefs,   data, spiffs,   0x790000, 0x860000
+# ELF core dump of the last crash (panic / watchdog); read over USB with
+# esptool read-flash 0xFF0000 0x10000 and decode with esp-coredump.
+coredump,   data, coredump, 0xFF0000, 0x10000
