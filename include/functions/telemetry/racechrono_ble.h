@@ -8,6 +8,8 @@
 void racechronoBleInit();
 // True while RaceChrono frames are queued; the app API yields to them.
 bool racechronoBleBacklog();
+// BLE centrals connected now (app, RaceChrono). Diagnostics only.
+int racechronoBleConnections();
 
 // Offers an unmodified chassis CAN frame to the RaceChrono filter. This call is
 // non-blocking and performs no BLE work on the CAN task/core.

@@ -10,6 +10,10 @@
 #include "functions/core/launch.h"
 #include "functions/presets/presets.h"
 #include "functions/storage/storage.h"
+#include "functions/telemetry/espnow_link.h"
+#include "functions/telemetry/racechrono_ble.h"
+
+#include <esp_heap_caps.h>
 
 #include "freertos/FreeRTOS.h"
 
@@ -406,6 +410,44 @@ size_t buildFastDatagram(uint8_t* buf, uint16_t seq) {
   return len;
 }
 
+// Wi-Fi stall diagnosis: log the moment sends start being refused (the
+// stall onset, seconds before the maintain task reacts) and when they come
+// back. Heap, RSSI, how long the head unit had been silent, BLE load and the
+// ESP-NOW side tell a heap/coexistence stall from a head unit that stopped
+// answering. All in the board log (app: More > Logs).
+void noteSendResult(bool ok, uint32_t now) {
+  static bool failing = false;
+  static uint32_t fail_since_ms = 0;
+  static uint32_t fails = 0;
+  if (!ok) {
+    fails++;
+    if (!failing) {
+      failing = true;
+      fail_since_ms = now;
+      EspnowLinkStats en;
+      espnowLinkGetStats(en);
+      const uint32_t last_ack = g_last_ack_ms;
+      LOG_WARN("wifidiag",
+               "send refused: free_int=%u largest=%u min_ever=%u rssi=%d ack_age=%ld ble_conn=%d ble_backlog=%d "
+               "espnow_sent=%lu espnow_fail=%lu espnow_err=0x%lx fast_hz=%u up=%lus",
+               (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+               (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+               (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), (int)WiFi.RSSI(),
+               last_ack ? (long)(now - last_ack) : -1L, racechronoBleConnections(), racechronoBleBacklog() ? 1 : 0,
+               (unsigned long)en.sent, (unsigned long)en.failed, (unsigned long)(uint32_t)en.lastError, (unsigned)g_fast_hz,
+               (unsigned long)(now / 1000));
+    }
+    return;
+  }
+  if (failing) {
+    failing = false;
+    LOG_WARN("wifidiag", "sends resumed after %lu refused in %lu ms, free_int=%u",
+             (unsigned long)fails, (unsigned long)(now - fail_since_ms),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    fails = 0;
+  }
+}
+
 void mmiLinkTickImpl() {
   static uint16_t seq = 0;
   static uint32_t sent = 0;
@@ -433,6 +475,7 @@ void mmiLinkTickImpl() {
       g_udp.write(fbuf, flen);
       ok = g_udp.endPacket() == 1;
     }
+    noteSendResult(ok, now);
     portENTER_CRITICAL(&g_stats_mux);
     if (ok) {
       sent++;
@@ -512,16 +555,19 @@ void mmiLinkTickImpl() {
 
   uint8_t buf[12 + 6 * 32];  // 25 values today
   const size_t len = buildDatagram(buf, seq, sent);
+  bool send_ok = false;
   if (g_udp.beginPacket(gateway, g_port) == 1) {
     g_udp.write(buf, len);
     if (g_udp.endPacket() == 1) {
       sent++;
+      send_ok = true;
     } else {
       g_stats.sendFail++;
     }
   } else {
     g_stats.sendFail++;
   }
+  noteSendResult(send_ok, now);
 
   portENTER_CRITICAL(&g_stats_mux);
   g_sent_seq[seq % kRing] = seq;

@@ -563,6 +563,11 @@ bool racechronoBleBacklog() {
   return g_client_connected && g_packet_queue && uxQueueMessagesWaiting(g_packet_queue) > 0;
 }
 
+int racechronoBleConnections() {
+  NimBLEServer* server = NimBLEDevice::getServer();
+  return server ? (int)server->getConnectedCount() : 0;
+}
+
 void racechronoBuildDecoded(uint32_t pids[4], uint8_t data[4][8]) {
   buildDecoded(data);
   for (int i = 0; i < 4; i++) pids[i] = kDecodedPids[i];
