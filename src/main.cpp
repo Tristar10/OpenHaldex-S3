@@ -606,6 +606,18 @@ static void memDiagTick() {
     MmiLinkStats mm;
     mmiLinkGetStats(mm);
     Serial.printf("[PWR] active=%d hold=%s\n", powerLowPowerActive() ? 1 : 0, powerHoldReason());
+    {
+      static uint32_t last_rpm_ms = 0;
+      const uint32_t now_ms = millis();
+      const float secs = last_rpm_ms ? (now_ms - last_rpm_ms) / 1000.0f : 5.0f;
+      last_rpm_ms = now_ms;
+      CanRpmDiag rd;
+      canRpmDiagTake(rd);
+      Serial.printf("[RPM] id=0x%03lx bus=%s rpm=%u frames=%.1f/s changes=%.1f/s dt_ms min=%.1f avg=%.1f max=%.1f gaps>50ms=%lu\n",
+                    (unsigned long)rd.id, rd.bus ? "haldex" : "chassis", (unsigned)rd.value, rd.frames / secs,
+                    rd.changes / secs, rd.dtMinUs / 1000.0f, rd.dtN ? rd.dtSumUs / 1000.0f / rd.dtN : 0.0f,
+                    rd.dtMaxUs / 1000.0f, (unsigned long)rd.gaps50);
+    }
     Serial.printf("[MMI] stall_recoveries=%lu radio_restarts=%lu ", (unsigned long)g_tx_stall_recoveries,
                   (unsigned long)g_radio_restarts);
     Serial.printf("linked=%d gw=%s port=%u sent=%lu fail=%lu acks=%lu ack_age=%lums rtt=%lu\n",

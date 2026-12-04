@@ -19,3 +19,17 @@ void canDeinit();
 void haldexCanSleep();
 void canRecoverIfBusFailure();
 void canPoll();
+
+// rpm source timing (diagnostics): every write of received_vehicle_rpm from
+// CAN, timed when the CAN task processes it. canRpmDiagTake() returns the
+// window since the last call and starts a new one.
+struct CanRpmDiag {
+  uint32_t id;          // CAN id of the last rpm frame
+  uint8_t bus;          // 0 chassis, 1 Haldex
+  uint32_t frames;      // rpm writes in the window
+  uint32_t changes;     // writes that changed the value
+  uint32_t dtMinUs, dtMaxUs, dtSumUs, dtN;
+  uint32_t gaps50;      // intervals > 50 ms
+  uint16_t value;
+};
+void canRpmDiagTake(CanRpmDiag& out);

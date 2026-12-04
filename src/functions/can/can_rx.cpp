@@ -20,6 +20,47 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <esp_timer.h>
+
+namespace {
+portMUX_TYPE g_rpm_diag_mux = portMUX_INITIALIZER_UNLOCKED;
+CanRpmDiag g_rpm_diag = {};
+uint32_t g_rpm_last_us = 0;
+
+void rpmDiagNote(uint32_t id, uint8_t bus, uint16_t value) {
+  const uint32_t now_us = (uint32_t)esp_timer_get_time();
+  portENTER_CRITICAL(&g_rpm_diag_mux);
+  CanRpmDiag& d = g_rpm_diag;
+  if (g_rpm_last_us != 0) {
+    const uint32_t dt = now_us - g_rpm_last_us;
+    if (d.dtN == 0 || dt < d.dtMinUs) d.dtMinUs = dt;
+    if (dt > d.dtMaxUs) d.dtMaxUs = dt;
+    d.dtSumUs += dt;
+    d.dtN++;
+    if (dt > 50000) d.gaps50++;
+  }
+  g_rpm_last_us = now_us;
+  d.frames++;
+  if (value != d.value) d.changes++;
+  d.value = value;
+  d.id = id;
+  d.bus = bus;
+  portEXIT_CRITICAL(&g_rpm_diag_mux);
+}
+}  // namespace
+
+void canRpmDiagTake(CanRpmDiag& out) {
+  portENTER_CRITICAL(&g_rpm_diag_mux);
+  out = g_rpm_diag;
+  const uint16_t v = g_rpm_diag.value;
+  const uint32_t id = g_rpm_diag.id;
+  const uint8_t bus = g_rpm_diag.bus;
+  g_rpm_diag = {};
+  g_rpm_diag.value = v;
+  g_rpm_diag.id = id;
+  g_rpm_diag.bus = bus;
+  portEXIT_CRITICAL(&g_rpm_diag_mux);
+}
 
 // Frame equality helper used to mark generated (mutated) traffic for CAN View.
 static bool can_messages_equal(const twai_message_t& a, const twai_message_t& b) {
@@ -392,6 +433,7 @@ void parseCAN_chs(void* arg) {
         }
         received_vehicle_rpm = (uint16_t)lroundf(mapped_value);
         mapped_rpm_tick_ms = now_ms;
+        rpmDiagNote(rx_msg_chs().identifier, 0, received_vehicle_rpm);
       }
       if (apply_binding_from_frame(mapped_speed_binding, rx_msg_chs(), 0, mapped_value)) {
         if (mapped_value < 0.0f) {
@@ -437,6 +479,7 @@ void parseCAN_chs(void* arg) {
           }
           if (!rpm_mapped_recent) {
             received_vehicle_rpm = ((rx_msg_chs().data[3] << 8) | rx_msg_chs().data[2]) * 0.25f;
+            rpmDiagNote(rx_msg_chs().identifier, 0, received_vehicle_rpm);
           }
           break;
 
@@ -694,6 +737,7 @@ void parseCAN_hdx(void* arg) {
         }
         received_vehicle_rpm = (uint16_t)lroundf(mapped_value);
         mapped_rpm_tick_ms = now_ms;
+        rpmDiagNote(rx_msg_hdx().identifier, 1, received_vehicle_rpm);
       }
       if (apply_binding_from_frame(mapped_speed_binding, rx_msg_hdx(), 1, mapped_value)) {
         if (mapped_value < 0.0f) {
