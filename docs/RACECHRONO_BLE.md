@@ -86,9 +86,13 @@ PID `0xFFFF0004` (since v1.1.12):
 | Oil temp | °C | `B - 40` | MOTOR_07 0x640 |
 | Intake air temp | °C | `C - 40` | MOTOR_07 0x640 |
 | Gearbox temp | °C | `D - 40` | GETRIEBE_12 0x0AE |
-| Boost (gauge) | bar | `E * 0.02` | MOTOR_04 0x107 |
+| Boost (gauge) | kPa | `E * 2` | MOTOR_04 0x107 |
 | Oil pressure | bar | `F / 10.0` | MOTOR_04 0x107 |
 | Gearbox input torque | Nm | `bytesToInt(raw, 6, 2)` | GETRIEBE_12 0x0AE, DSG only |
+
+RaceChrono's pressure channels expect kPa and do the psi/bar conversion
+themselves from its unit setting, so give boost in kPa (`E * 2`); an equation
+that already outputs psi gets converted a second time and reads about 7x low.
 
 Gear, boost and oil pressure all come from MOTOR_04 (0x107). If all three read
 0 in the car, that frame is not reaching the board's chassis bus; check for

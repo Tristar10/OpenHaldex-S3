@@ -51,15 +51,14 @@ struct RaceChronoSetupView: View {
             Channel(name: "Oil temp", unit: "°C", equation: "B - 40"),
             Channel(name: "Intake air temp", unit: "°C", equation: "C - 40"),
             Channel(name: "Gearbox temp", unit: "°C", equation: "D - 40"),
-            Channel(name: "Boost", unit: "bar", equation: "E * 0.02"),
+            Channel(name: "Boost (pressure channel)", unit: "kPa", equation: "E * 2"),
             Channel(name: "Gearbox input torque (DSG, not engine torque)", unit: "Nm", equation: "bytesToInt(raw, 6, 2)"),
         ]),
         Packet(pid: 0xFFFF_0005, title: "Engine (TT-Engine only)", channels: [
             Channel(name: "Engine torque", unit: "Nm", equation: "bytesToInt(raw, 0, 2)"),
-            Channel(name: "Boost incl. vacuum (TT-Engine v0.1.25+)", unit: "bar", equation: "bytesToInt(raw, 2, 2) / 1000.0"),
-            Channel(name: "Boost incl. vacuum, psi (v0.1.25+)", unit: "psi", equation: "bytesToInt(raw, 2, 2) * 0.0145038"),
+            Channel(name: "Boost incl. vacuum (TT-Engine v0.1.25+)", unit: "kPa", equation: "bytesToInt(raw, 2, 2) * 0.1"),
             Channel(name: "Relative MAP", unit: "mbar", equation: "bytesToUint(raw, 4, 2)"),
-            Channel(name: "Boost (0 and up only)", unit: "bar", equation: "G * 0.02"),
+            Channel(name: "Boost (0 and up only)", unit: "kPa", equation: "G * 2"),
             Channel(name: "Selector (5 P, 6 R, 7 N, 8 D, 9 S)", unit: "number", equation: "bitsToUint(raw, 60, 4)"),
         ]),
         Packet(pid: 0xFFFF_0006, title: "Ignition (TT-Engine only)", channels: [
@@ -77,7 +76,7 @@ struct RaceChronoSetupView: View {
     var body: some View {
         ThemedList {
             Section {
-                Text("In RaceChrono (Pro): Settings → Add other device → RaceChrono DIY → Bluetooth LE → CAN-Bus → TT-Engine. Then in your vehicle profile → CAN-Bus channels → Add: enter the PID, pick the closest channel type, paste the equation. TT-Engine forwards OpenHaldex's 0xFFFF0001–0004 and adds 0005 (engine torque) and 0006 (timing, knock), which exist only on TT-Engine. Engine torque is 0005 bytes 0–1; 0004 bytes 6–7 is the gearbox's input torque.")
+                Text("In RaceChrono (Pro): Settings → Add other device → RaceChrono DIY → Bluetooth LE → CAN-Bus → TT-Engine. Then in your vehicle profile → CAN-Bus channels → Add: enter the PID, pick the closest channel type, paste the equation. RaceChrono's pressure channels take kPa and convert to psi or bar using its own unit setting, so the boost equations give kPa; don't convert to psi in the equation. TT-Engine forwards OpenHaldex's 0xFFFF0001–0004 and adds 0005 (engine torque) and 0006 (timing, knock), which exist only on TT-Engine. Engine torque is 0005 bytes 0–1; 0004 bytes 6–7 is the gearbox's input torque.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(packets) { packet in
