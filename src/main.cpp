@@ -643,8 +643,8 @@ static void memDiagTick() {
           LOG_WARN("wifi", "power save was %d, set back to NONE", (int)ps);
         }
       }
-      Serial.printf("[MMITIME] ps=%d sends=%.1f/s send_dt_ms min=%.1f avg=%.1f max=%.1f | rtt_ms n=%lu min=%.1f avg=%.1f max=%.1f\n",
-                    g_wifi_ps, mt.sends / secs, mt.sendDtMinUs / 1000.0f,
+      Serial.printf("[MMITIME] ble=%d ps=%d sends=%.1f/s send_dt_ms min=%.1f avg=%.1f max=%.1f | rtt_ms n=%lu min=%.1f avg=%.1f max=%.1f\n",
+                    racechronoBleConnections(), g_wifi_ps, mt.sends / secs, mt.sendDtMinUs / 1000.0f,
                     mt.sendDtN ? mt.sendDtSumUs / 1000.0f / mt.sendDtN : 0.0f, mt.sendDtMaxUs / 1000.0f,
                     (unsigned long)mt.rttN, mt.rttMinUs / 1000.0f, mt.rttN ? mt.rttSumUs / 1000.0f / mt.rttN : 0.0f,
                     mt.rttMaxUs / 1000.0f);

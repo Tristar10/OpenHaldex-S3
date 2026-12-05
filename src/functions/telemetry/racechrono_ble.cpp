@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <esp_attr.h>
+#include <esp_coexist.h>
 #include <esp_system.h>
 
 #include "functions/config/config.h"
@@ -315,13 +316,18 @@ class ServerCallbacks final : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* server, NimBLEConnInfo& conn_info) override {
     LOG_INFO("racechrono", "BLE central connected handle=%u peers=%u", (unsigned)conn_info.getConnHandle(),
              (unsigned)server->getConnectedCount());
-    // 251-byte link-layer packets and a 15 ms interval (the fastest iOS
-    // accepts; Android RaceChrono also honours it). Both are requests - the
-    // phone may pick something slower.
     server->setDataLen(conn_info.getConnHandle(), 251);
+#if OH_ENABLE_RC_BLE
+    // 15 ms interval (the fastest iOS accepts) for RaceChrono telemetry, and
+    // keep advertising so a second central (RaceChrono + the app) can join.
     server->updateConnParams(conn_info.getConnHandle(), 12, 12, 0, 400);
-    // Keep advertising so a second central (RaceChrono + the app) can join.
     NimBLEDevice::startAdvertising();
+#else
+    // Only the app connects (5 Hz status): 30-50 ms interval and no
+    // advertising while connected. Bluetooth and Wi-Fi share one radio, and
+    // every BLE event holds back the cockpit's Wi-Fi frames.
+    server->updateConnParams(conn_info.getConnHandle(), 24, 40, 0, 400);
+#endif
   }
 
   void onDisconnect(NimBLEServer* server, NimBLEConnInfo& conn_info, int reason) override {
@@ -432,6 +438,11 @@ bool initializeBleServer() {
   NimBLEDevice::setSecurityAuth(true, false, true);
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
 
+  // The cockpit link is the latency-critical radio user; the app's BLE is not.
+  {
+    const esp_err_t err = esp_coex_preference_set(ESP_COEX_PREFER_WIFI);
+    LOG_INFO("racechrono", "coex prefer Wi-Fi: err=0x%x", (unsigned)err);
+  }
   setBleBootPhase(BleBootPhase::CreatingServer, "Creating BLE server");
   NimBLEServer* server = NimBLEDevice::createServer();
   if (!server) {
@@ -483,6 +494,10 @@ bool initializeBleServer() {
   NimBLEAdvertisementData scan;
   scan.setName(kDeviceName);
   advertising->enableScanResponse(true);
+  // 100-200 ms between adverts (units of 0.625 ms): the app still finds the
+  // board within a second, and the radio is left to Wi-Fi the rest of the time.
+  advertising->setMinInterval(160);
+  advertising->setMaxInterval(320);
   if (!advertising->setAdvertisementData(adv) || !advertising->setScanResponseData(scan)) {
     LOG_ERROR("racechrono", "Unable to set BLE advertising data");
     return false;
