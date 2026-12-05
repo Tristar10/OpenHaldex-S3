@@ -406,6 +406,9 @@ size_t buildFastDatagram(uint8_t* buf, uint16_t seq) {
   len = addValue(buf, len, count, CH_RPM, received_vehicle_rpm);
   len = addValue(buf, len, count, CH_PEDAL, constrain(received_pedal_value, 0.0f, 100.0f));
   len = addValue(buf, len, count, CH_SPEED, received_vehicle_speed);
+  // Send time (ms resolution), so the head unit can tell send jitter from
+  // Wi-Fi/receive jitter.
+  len = addValue(buf, len, count, CH_UPTIME, millis() / 1000.0f);
   buf[11] = count;
   return len;
 }
@@ -468,7 +471,7 @@ void mmiLinkTickImpl() {
     next_fast_ms = now + 1000 / hz;
     const IPAddress gateway(gw);
     readIncoming(gateway);
-    uint8_t fbuf[12 + 6 * 3];
+    uint8_t fbuf[12 + 6 * 4];
     const size_t flen = buildFastDatagram(fbuf, seq);
     bool ok = false;
     if (g_udp.beginPacket(gateway, g_port) == 1) {
@@ -479,6 +482,7 @@ void mmiLinkTickImpl() {
     portENTER_CRITICAL(&g_stats_mux);
     if (ok) {
       sent++;
+      g_stats.fastSent++;
       g_sent_seq[seq % kRing] = seq;
       g_sent_ms[seq % kRing] = now;
       g_stats.sent = sent;

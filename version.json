@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.47",
-  "notes": "OpenHaldex-S3 v1.1.47 (one-board-ble): rpm source timing on serial ([RPM] line); STA 802.11b/g only; fast TX-stall recovery",
+  "version": "v1.1.48",
+  "notes": "OpenHaldex-S3 v1.1.48 (one-board-ble): fast frames carry send time (ch60); rpm source timing; STA 802.11b/g only; fast TX-stall recovery",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

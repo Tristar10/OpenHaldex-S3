@@ -625,10 +625,10 @@ static void memDiagTick() {
     }
     Serial.printf("[MMI] stall_recoveries=%lu radio_restarts=%lu ", (unsigned long)g_tx_stall_recoveries,
                   (unsigned long)g_radio_restarts);
-    Serial.printf("linked=%d gw=%s port=%u sent=%lu fail=%lu acks=%lu ack_age=%lums rtt=%lu\n",
+    Serial.printf("linked=%d gw=%s port=%u sent=%lu fail=%lu acks=%lu ack_age=%lums rtt=%lu fast=%lu\n",
                   mm.linked ? 1 : 0, IPAddress(mm.gateway).toString().c_str(), (unsigned)mm.port,
                   (unsigned long)mm.sent, (unsigned long)mm.sendFail, (unsigned long)mm.acks,
-                  (unsigned long)mm.lastAckAgeMs, (unsigned long)mm.rttLastMs);
+                  (unsigned long)mm.lastAckAgeMs, (unsigned long)mm.rttLastMs, (unsigned long)mm.fastSent);
   }
 
   // Every 30 s: unused stack (bytes) of the tasks added for BLE/app/MMI work.
