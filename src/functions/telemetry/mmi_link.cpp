@@ -185,6 +185,16 @@ size_t addValue(uint8_t* buf, size_t len, uint8_t& count, uint16_t id, float val
   return len + 6;
 }
 
+// Uptime as exact ms (the wire value is seconds x 1000): a float of
+// millis()/1000 loses whole milliseconds after a few hours, and the head unit
+// times each frame's delivery from it.
+size_t addUptime(uint8_t* buf, size_t len, uint8_t& count) {
+  put16(buf + len, CH_UPTIME);
+  put32(buf + len + 2, millis());
+  count++;
+  return len + 6;
+}
+
 constexpr uint32_t kSlowChannelMs = 250;
 
 size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
@@ -234,7 +244,7 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   len = addValue(buf, len, count, CH_PRESET, presetsActiveId());
   len = addValue(buf, len, count, CH_MANUAL_LOCK,
                  state.mode == MODE_MANUAL ? (float)manualLockPct : 255.0f);
-  len = addValue(buf, len, count, CH_UPTIME, millis() / 1000.0f);
+  len = addUptime(buf, len, count);
   if (slow || test) {
     len = addValue(buf, len, count, CH_RSSI, (float)WiFi.RSSI());
     len = addValue(buf, len, count, CH_SENT, (float)sent);
@@ -444,7 +454,7 @@ size_t buildFastDatagram(uint8_t* buf, uint16_t seq) {
   len = addValue(buf, len, count, CH_SPEED, received_vehicle_speed);
   // Send time (ms resolution), so the head unit can tell send jitter from
   // Wi-Fi/receive jitter.
-  len = addValue(buf, len, count, CH_UPTIME, millis() / 1000.0f);
+  len = addUptime(buf, len, count);
   buf[11] = count;
   return len;
 }
