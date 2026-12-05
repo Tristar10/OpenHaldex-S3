@@ -333,12 +333,18 @@ static void applyStaPolicy(bool force_connect_attempt) {
     if (esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G) != ESP_OK) {
       LOG_WARN("wifi", "could not limit STA to 802.11b/g");
     }
+    // Arduino's setSleep() on a started STA applies the *previous* value and
+    // only stores the new one (WiFiGeneric.cpp), so the radio stayed in modem
+    // sleep (ps=1 measured, v1.1.49): it then only wakes at beacons (~100 ms)
+    // and cockpit frames leave in clumps. Store NONE for later starts, and
+    // set it on the driver directly.
     WiFi.setSleep(false);
     {
+      const esp_err_t err = esp_wifi_set_ps(WIFI_PS_NONE);
       wifi_ps_type_t ps = WIFI_PS_MIN_MODEM;
       esp_wifi_get_ps(&ps);
       g_wifi_ps = (int)ps;
-      LOG_INFO("wifi", "power save after setSleep(false): %d (0 = none, 1 = min modem, 2 = max modem)", (int)ps);
+      LOG_INFO("wifi", "power save set NONE: err=0x%x now=%d (0 none, 1 min modem)", (unsigned)err, (int)ps);
     }
     // Reconnects are ours (below), so a lost hotspot never triggers the
     // library's all-channel rescan loop.
@@ -626,6 +632,10 @@ static void memDiagTick() {
                     rd.dtMaxUs / 1000.0f, (unsigned long)rd.gaps50);
       MmiTiming mt;
       mmiLinkTimingTake(mt);
+      if (g_wifi_on) {
+        wifi_ps_type_t ps = WIFI_PS_MIN_MODEM;
+        if (esp_wifi_get_ps(&ps) == ESP_OK) g_wifi_ps = (int)ps;
+      }
       Serial.printf("[MMITIME] ps=%d sends=%.1f/s send_dt_ms min=%.1f avg=%.1f max=%.1f | rtt_ms n=%lu min=%.1f avg=%.1f max=%.1f\n",
                     g_wifi_ps, mt.sends / secs, mt.sendDtMinUs / 1000.0f,
                     mt.sendDtN ? mt.sendDtSumUs / 1000.0f / mt.sendDtN : 0.0f, mt.sendDtMaxUs / 1000.0f,

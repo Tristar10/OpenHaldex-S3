@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.49",
-  "notes": "OpenHaldex-S3 v1.1.49 (one-board-ble): Wi-Fi power-save readback and MMI send/RTT timing on serial; acks drained every loop; fast frames carry send time",
+  "version": "v1.1.50",
+  "notes": "OpenHaldex-S3 v1.1.50 (one-board-ble): Wi-Fi power save really off (Arduino setSleep bug kept modem sleep); MMI timing diagnostics",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }
