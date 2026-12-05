@@ -18,7 +18,7 @@
 // values over ESP-NOW (espnow_link.cpp). NimBLE, the server and the app API
 // stay up either way.
 #ifndef OH_ENABLE_RC_BLE
-#define OH_ENABLE_RC_BLE 1
+#define OH_ENABLE_RC_BLE 0
 #endif
 
 namespace {
