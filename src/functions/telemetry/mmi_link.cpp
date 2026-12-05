@@ -14,6 +14,7 @@
 #include "functions/telemetry/racechrono_ble.h"
 
 #include <esp_heap_caps.h>
+#include <esp_timer.h>
 
 #include "freertos/FreeRTOS.h"
 
@@ -141,6 +142,24 @@ uint32_t g_last_ack_ms = 0;
 // Send times by sequence number, for round-trip time.
 constexpr size_t kRing = 64;
 uint32_t g_sent_ms[kRing];
+uint32_t g_sent_us[kRing];
+MmiTiming g_timing = {};
+uint32_t g_last_send_us = 0;
+
+// Called under g_stats_mux after each accepted send.
+void timingNoteSend(uint16_t seq) {
+  const uint32_t now_us = (uint32_t)esp_timer_get_time();
+  g_sent_us[seq % kRing] = now_us;
+  if (g_last_send_us != 0) {
+    const uint32_t dt = now_us - g_last_send_us;
+    if (g_timing.sendDtN == 0 || dt < g_timing.sendDtMinUs) g_timing.sendDtMinUs = dt;
+    if (dt > g_timing.sendDtMaxUs) g_timing.sendDtMaxUs = dt;
+    g_timing.sendDtSumUs += dt;
+    g_timing.sendDtN++;
+  }
+  g_last_send_us = now_us;
+  g_timing.sends++;
+}
 uint16_t g_sent_seq[kRing];
 
 void put16(uint8_t* p, uint16_t v) {
@@ -374,6 +393,11 @@ void readIncoming(IPAddress gateway) {
 
     portENTER_CRITICAL(&g_stats_mux);
     if (g_sent_seq[slot] == seq) {
+      const uint32_t rtt_us = (uint32_t)esp_timer_get_time() - g_sent_us[slot];
+      if (g_timing.rttN == 0 || rtt_us < g_timing.rttMinUs) g_timing.rttMinUs = rtt_us;
+      if (rtt_us > g_timing.rttMaxUs) g_timing.rttMaxUs = rtt_us;
+      g_timing.rttSumUs += rtt_us;
+      g_timing.rttN++;
       const uint32_t rtt = now - g_sent_ms[slot];
       g_stats.rttLastMs = rtt;
       if (rtt > g_stats.rttMaxMs) {
@@ -463,6 +487,11 @@ void mmiLinkTickImpl() {
   if ((int32_t)(now - next_due_ms) < 0) {
     const uint8_t hz = g_fast_hz;
     const uint32_t gw = g_fast_gw;
+    // Drain acks every call (~10 ms) so the measured round trip is not
+    // padded by up to one 40 ms send interval.
+    if (gw != 0) {
+      readIncoming(IPAddress(gw));
+    }
     // Skip if the full frame is due within 4 ms: it carries the same values.
     if (hz == 0 || gw == 0 || testActive(now) || (int32_t)(now - next_fast_ms) < 0 ||
         (int32_t)(next_due_ms - now) <= 4) {
@@ -470,7 +499,6 @@ void mmiLinkTickImpl() {
     }
     next_fast_ms = now + 1000 / hz;
     const IPAddress gateway(gw);
-    readIncoming(gateway);
     uint8_t fbuf[12 + 6 * 4];
     const size_t flen = buildFastDatagram(fbuf, seq);
     bool ok = false;
@@ -485,6 +513,7 @@ void mmiLinkTickImpl() {
       g_stats.fastSent++;
       g_sent_seq[seq % kRing] = seq;
       g_sent_ms[seq % kRing] = now;
+      timingNoteSend(seq);
       g_stats.sent = sent;
     } else {
       g_stats.sendFail++;
@@ -576,6 +605,7 @@ void mmiLinkTickImpl() {
   portENTER_CRITICAL(&g_stats_mux);
   g_sent_seq[seq % kRing] = seq;
   g_sent_ms[seq % kRing] = now;
+  if (send_ok) timingNoteSend(seq);
   g_stats.staConnected = true;
   g_stats.gateway = (uint32_t)gateway;
   g_stats.sent = sent;
@@ -707,6 +737,13 @@ bool mmiLinkSetTarget(const String& ip) {
   g_target_override = (uint32_t)addr;
   LOG_WARN("mmi", "bench target override %s (not the STA gateway)", ip.c_str());
   return true;
+}
+
+void mmiLinkTimingTake(MmiTiming& out) {
+  portENTER_CRITICAL(&g_stats_mux);
+  out = g_timing;
+  g_timing = {};
+  portEXIT_CRITICAL(&g_stats_mux);
 }
 
 void mmiLinkSetFastHz(uint8_t hz) {

@@ -7,7 +7,8 @@ uint32_t g_radio_restarts = 0;
 uint32_t g_radio_restart_last_ms = 0;
 uint32_t g_sta_drops = 0;          // STA connected -> disconnected
 uint32_t g_sta_drop_last_ms = 0;
-uint32_t g_tx_stall_last_ms = 0;       // Wi-Fi radio power-cycles after 60 s unjoined
+uint32_t g_tx_stall_last_ms = 0;
+int g_wifi_ps = -1;  // esp_wifi_get_ps() after the STA came up       // Wi-Fi radio power-cycles after 60 s unjoined
 uint32_t g_tx_stall_recoveries = 0;  // Wi-Fi TX-stall rejoins (one-board build)
 
 #if OH_ENABLE_WEB
@@ -333,6 +334,12 @@ static void applyStaPolicy(bool force_connect_attempt) {
       LOG_WARN("wifi", "could not limit STA to 802.11b/g");
     }
     WiFi.setSleep(false);
+    {
+      wifi_ps_type_t ps = WIFI_PS_MIN_MODEM;
+      esp_wifi_get_ps(&ps);
+      g_wifi_ps = (int)ps;
+      LOG_INFO("wifi", "power save after setSleep(false): %d (0 = none, 1 = min modem, 2 = max modem)", (int)ps);
+    }
     // Reconnects are ours (below), so a lost hotspot never triggers the
     // library's all-channel rescan loop.
     WiFi.setAutoReconnect(false);
@@ -617,6 +624,13 @@ static void memDiagTick() {
                     (unsigned long)rd.id, rd.bus ? "haldex" : "chassis", (unsigned)rd.value, rd.frames / secs,
                     rd.changes / secs, rd.dtMinUs / 1000.0f, rd.dtN ? rd.dtSumUs / 1000.0f / rd.dtN : 0.0f,
                     rd.dtMaxUs / 1000.0f, (unsigned long)rd.gaps50);
+      MmiTiming mt;
+      mmiLinkTimingTake(mt);
+      Serial.printf("[MMITIME] ps=%d sends=%.1f/s send_dt_ms min=%.1f avg=%.1f max=%.1f | rtt_ms n=%lu min=%.1f avg=%.1f max=%.1f\n",
+                    g_wifi_ps, mt.sends / secs, mt.sendDtMinUs / 1000.0f,
+                    mt.sendDtN ? mt.sendDtSumUs / 1000.0f / mt.sendDtN : 0.0f, mt.sendDtMaxUs / 1000.0f,
+                    (unsigned long)mt.rttN, mt.rttMinUs / 1000.0f, mt.rttN ? mt.rttSumUs / 1000.0f / mt.rttN : 0.0f,
+                    mt.rttMaxUs / 1000.0f);
       CanIdWatch w[2][2];
       canIdWatchTake(w);
       Serial.printf("[RPMIDS] 0x0A8 chs=%.1f/s max=%.1fms hdx=%.1f/s max=%.1fms | 0x187 chs=%.1f/s max=%.1fms hdx=%.1f/s max=%.1fms\n",

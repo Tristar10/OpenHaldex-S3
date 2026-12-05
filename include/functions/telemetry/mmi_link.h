@@ -52,6 +52,15 @@ struct MmiLinkStats {
 
 void mmiLinkGetStats(MmiLinkStats& out);
 
+// Timing window (diagnostics): spacing between successful TTG1 sends and ack
+// round trips (acks are now drained on every loop() call, ~10 ms). Returns
+// the window since the last call and starts a new one.
+struct MmiTiming {
+  uint32_t sends, sendDtMinUs, sendDtMaxUs, sendDtSumUs, sendDtN;
+  uint32_t rttN, rttMinUs, rttMaxUs, rttSumUs;
+};
+void mmiLinkTimingTake(MmiTiming& out);
+
 // Latest head-unit stats JSON (tt-zoom "TTS1" reply), copied into `out`
 // (NUL-terminated). Returns its length, 0 if none yet or it doesn't fit.
 // Calling it also asks the link to query the head unit (1 Hz for 10 s).
