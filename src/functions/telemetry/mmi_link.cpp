@@ -185,7 +185,7 @@ size_t addValue(uint8_t* buf, size_t len, uint8_t& count, uint16_t id, float val
   return len + 6;
 }
 
-constexpr uint32_t kSlowChannelMs = 500;
+constexpr uint32_t kSlowChannelMs = 250;
 
 size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   memcpy(buf, "TTG1", 4);
@@ -197,7 +197,7 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   uint8_t count = 0;
   size_t len = 12;
   // Temperatures, signal strength and the sent counter barely change: send
-  // them twice a second (the head unit keeps each channel's last value), so
+  // them 4 times a second (the head unit blanks a channel after 1.5 s; it keeps each channel's last value), so
   // the 25 Hz frames carry only what moves.
   static uint32_t next_slow_ms = 0;
   const bool slow = (int32_t)(now - next_slow_ms) >= 0;
