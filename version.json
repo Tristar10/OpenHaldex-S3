@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.50",
-  "notes": "OpenHaldex-S3 v1.1.50 (one-board-ble): Wi-Fi power save really off (Arduino setSleep bug kept modem sleep); MMI timing diagnostics",
+  "version": "v1.1.51",
+  "notes": "OpenHaldex-S3 v1.1.51 (one-board-ble): re-check Wi-Fi power save every 5 s and force it off if Arduino re-applied modem sleep",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

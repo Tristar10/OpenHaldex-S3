@@ -635,6 +635,13 @@ static void memDiagTick() {
       if (g_wifi_on) {
         wifi_ps_type_t ps = WIFI_PS_MIN_MODEM;
         if (esp_wifi_get_ps(&ps) == ESP_OK) g_wifi_ps = (int)ps;
+        // Arduino's STA_START handler re-applies its stored sleep setting;
+        // if anything ever puts modem sleep back, undo it and say so.
+        if (ps != WIFI_PS_NONE) {
+          esp_wifi_set_ps(WIFI_PS_NONE);
+          Serial.printf("[WIFI] power save was %d, set back to NONE\n", (int)ps);
+          LOG_WARN("wifi", "power save was %d, set back to NONE", (int)ps);
+        }
       }
       Serial.printf("[MMITIME] ps=%d sends=%.1f/s send_dt_ms min=%.1f avg=%.1f max=%.1f | rtt_ms n=%lu min=%.1f avg=%.1f max=%.1f\n",
                     g_wifi_ps, mt.sends / secs, mt.sendDtMinUs / 1000.0f,
