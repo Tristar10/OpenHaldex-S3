@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.52",
-  "notes": "OpenHaldex-S3 v1.1.52 (one-board-ble): RaceChrono BLE service off (TT-Engine is the RaceChrono device); Wi-Fi power save re-checked every 5 s",
+  "version": "v1.1.53",
+  "notes": "OpenHaldex-S3 v1.1.53 (one-board-ble): cockpit temps/RSSI at 2 Hz, rest 25 Hz; RaceChrono BLE service off (TT-Engine is the RaceChrono device); Wi-Fi power save re-checked every 5 s",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

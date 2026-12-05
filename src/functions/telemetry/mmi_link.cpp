@@ -185,6 +185,8 @@ size_t addValue(uint8_t* buf, size_t len, uint8_t& count, uint16_t id, float val
   return len + 6;
 }
 
+constexpr uint32_t kSlowChannelMs = 500;
+
 size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   memcpy(buf, "TTG1", 4);
   put32(buf + 4, kKey);
@@ -194,6 +196,12 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   buf[10] = test ? 0x01 : 0;  // flags: bit0 = test pattern
   uint8_t count = 0;
   size_t len = 12;
+  // Temperatures, signal strength and the sent counter barely change: send
+  // them twice a second (the head unit keeps each channel's last value), so
+  // the 25 Hz frames carry only what moves.
+  static uint32_t next_slow_ms = 0;
+  const bool slow = (int32_t)(now - next_slow_ms) >= 0;
+  if (slow) next_slow_ms = now + kSlowChannelMs;
 
   if (test) {
     len = buildTestValues(buf, len, count, now);
@@ -205,16 +213,18 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   len = addValue(buf, len, count, CH_SPEED, received_vehicle_speed);
   len = addValue(buf, len, count, CH_PEDAL, constrain(received_pedal_value, 0.0f, 100.0f));
   len = addValue(buf, len, count, CH_TORQUE, received_engine_torque_nm);
-  len = addValue(buf, len, count, CH_COOLANT, received_coolant_temp_c);
-  len = addValue(buf, len, count, CH_OIL, received_oil_temp_c);
-  len = addValue(buf, len, count, CH_IAT, received_intake_air_temp_c);
+  if (slow) {
+    len = addValue(buf, len, count, CH_COOLANT, received_coolant_temp_c);
+    len = addValue(buf, len, count, CH_OIL, received_oil_temp_c);
+    len = addValue(buf, len, count, CH_IAT, received_intake_air_temp_c);
+    len = addValue(buf, len, count, CH_TRANS, received_trans_temp_c);
+    if (received_haldex_clutch_temp_valid) {
+      len = addValue(buf, len, count, CH_CLUTCH_TEMP, received_haldex_clutch_temp_c);
+    }
+  }
   len = addValue(buf, len, count, CH_HALDEX_REQ, lock_target);
   len = addValue(buf, len, count, CH_HALDEX_ACT, received_haldex_engagement);
   len = addValue(buf, len, count, CH_MODE, (float)(int)openhaldexEffectiveMode());
-  len = addValue(buf, len, count, CH_TRANS, received_trans_temp_c);
-  if (received_haldex_clutch_temp_valid) {
-    len = addValue(buf, len, count, CH_CLUTCH_TEMP, received_haldex_clutch_temp_c);
-  }
   len = addValue(buf, len, count, CH_STEERING, received_steering_angle_decidegrees / 10.0f);
   len = addValue(buf, len, count, CH_BRAKE, received_brake_pressure_decibar / 10.0f);
   len = addValue(buf, len, count, CH_DSG_LAUNCH, received_dsg_launch_active ? 1.0f : 0.0f);
@@ -225,8 +235,10 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   len = addValue(buf, len, count, CH_MANUAL_LOCK,
                  state.mode == MODE_MANUAL ? (float)manualLockPct : 255.0f);
   len = addValue(buf, len, count, CH_UPTIME, millis() / 1000.0f);
-  len = addValue(buf, len, count, CH_RSSI, (float)WiFi.RSSI());
-  len = addValue(buf, len, count, CH_SENT, (float)sent);
+  if (slow || test) {
+    len = addValue(buf, len, count, CH_RSSI, (float)WiFi.RSSI());
+    len = addValue(buf, len, count, CH_SENT, (float)sent);
+  }
 
   buf[11] = count;
   return len;
