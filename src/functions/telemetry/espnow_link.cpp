@@ -19,6 +19,7 @@ namespace {
 constexpr uint32_t kIntervalMs = 40;  // 25 Hz (TT-Engine forwards at up to 20 Hz anyway)
 constexpr uint8_t kBroadcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 bool g_ready = false;
+volatile bool g_pause = false;
 uint16_t g_seq = 0;
 uint32_t g_sent = 0;
 uint32_t g_failed = 0;
@@ -61,8 +62,20 @@ bool start() {
 
 }  // namespace
 
+void espnowLinkPause() { g_pause = true; }
+bool espnowLinkIsStopped() { return !g_ready; }
+void espnowLinkResume() { g_pause = false; }
+
 void espnowLinkTick() {
 #if OH_ENABLE_ESPNOW
+  if (g_pause) {
+    if (g_ready) {
+      esp_now_deinit();
+      g_ready = false;
+      g_in_flight = false;
+    }
+    return;
+  }
   static uint32_t next_ms = 0;
   const uint32_t now = millis();
   if ((int32_t)(now - next_ms) < 0) return;

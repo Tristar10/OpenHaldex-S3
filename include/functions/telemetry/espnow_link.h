@@ -17,6 +17,12 @@
 // there (channel 1 until a channel has been saved); a full scan runs about
 // once a minute in case the hotspot moved.
 void espnowLinkTick();  // from loop()
+// Radio restarts: tear ESP-NOW down (from loop(), where it is sent) before
+// the Wi-Fi driver goes off, and let it start again afterwards. Stopping Wi-Fi
+// under an initialised ESP-NOW leaks its internal-RAM buffers.
+void espnowLinkPause();
+bool espnowLinkIsStopped();
+void espnowLinkResume();
 
 struct EspnowLinkStats {
   bool ready;          // esp_now initialised

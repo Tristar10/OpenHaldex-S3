@@ -430,6 +430,49 @@ static void wifiStart() {}
 // buffers (ESP_ERR_ESPNOW_NO_MEM) and ~10 KB of internal RAM stays stuck in
 // the TX queue. Detect it (two checks in a row with sends refused and none
 // accepted) and drop/rejoin the hotspot, which flushes the queue.
+// Wi-Fi radio off and on. ESP-NOW is stopped first (loop() owns it): turning
+// the driver off under it leaked internal RAM on every restart, until Wi-Fi
+// could no longer allocate buffers to rejoin (v1.1.54 in the car: 8 KB free
+// after 16 restarts, never rejoined).
+static void radioPowerCycle() {
+  espnowLinkPause();
+  for (int i = 0; i < 20 && !espnowLinkIsStopped(); i++) vTaskDelay(pdMS_TO_TICKS(10));
+  WiFi.disconnect(true, false);
+  WiFi.mode(WIFI_OFF);
+  g_wifi_on = false;
+  vTaskDelay(pdMS_TO_TICKS(500));
+  applyStaPolicy(true);
+  espnowLinkResume();
+  LOG_INFO("wifi", "radio restarted: free_int=%u largest=%u",
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+}
+
+// Last resort if internal RAM still runs out (a leak not found yet): with
+// under 12 KB free for a minute Wi-Fi can no longer rejoin, so restart the
+// board, but only while the car is standing, never while driving.
+static void lowHeapGuard() {
+  static uint32_t low_since_ms = 0;
+  const uint32_t free_int = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  const uint32_t now = millis();
+  if (free_int >= 12000) {
+    low_since_ms = 0;
+    return;
+  }
+  if (low_since_ms == 0) {
+    low_since_ms = now;
+    LOG_WARN("mem", "internal RAM low: free_int=%u largest=%u", (unsigned)free_int,
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    return;
+  }
+  if (now - low_since_ms >= 60000 && received_vehicle_speed < 3) {
+    LOG_ERROR("mem", "internal RAM low for 60 s (free_int=%u), restarting while stopped", (unsigned)free_int);
+    Serial.printf("[MEM] internal RAM low for 60 s (free_int=%u), restarting\n", (unsigned)free_int);
+    delay(200);  // let the log reach flash
+    esp_restart();
+  }
+}
+
 static void wifiTxStallCheck() {
   static uint32_t last_en_sent = 0, last_en_fail = 0, last_mmi_sent = 0, last_mmi_fail = 0;
   static uint8_t strikes = 0;
@@ -464,11 +507,7 @@ static void wifiTxStallCheck() {
   // A rejoin alone does not free the stuck TX buffers: in the car (v1.1.42)
   // the STA then stayed down until the 60 s radio restart below. Power the
   // radio down and up straight away instead (~3 s gap instead of ~70 s).
-  WiFi.disconnect(true, false);
-  WiFi.mode(WIFI_OFF);
-  g_wifi_on = false;
-  vTaskDelay(pdMS_TO_TICKS(500));
-  applyStaPolicy(true);
+  radioPowerCycle();
 }
 
 static constexpr uint32_t kRadioRestartAfterMs = 60000;
@@ -495,6 +534,7 @@ static void wifiStaMaintainTask(void* arg) {
       continue;
     }
     applyStaPolicy(false);
+    lowHeapGuard();
     const bool now_connected = g_wifi_on && (WiFi.status() == WL_CONNECTED);
     if (now_connected != last_connected) {
       if (now_connected) {
@@ -524,11 +564,7 @@ static void wifiStaMaintainTask(void* arg) {
         Serial.printf("[WIFI] not joined for %lus, restarting the radio (#%lu)\n",
                       (unsigned long)((now - down_since_ms) / 1000), (unsigned long)g_radio_restarts);
         LOG_WARN("wifi", "not joined for 60 s, restarting the radio (#%lu)", (unsigned long)g_radio_restarts);
-        WiFi.disconnect(true, false);
-        WiFi.mode(WIFI_OFF);
-        g_wifi_on = false;
-        vTaskDelay(pdMS_TO_TICKS(500));
-        applyStaPolicy(true);
+        radioPowerCycle();
         down_since_ms = millis();
       }
     }
