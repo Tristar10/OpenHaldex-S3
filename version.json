@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.58",
-  "notes": "OpenHaldex-S3 v1.1.58 (one-board-ble): ESP-NOW broadcasts off (RaceChrono has no OpenHaldex values for now); cockpit sender slows to 4/s while the head unit does not answer; Wi-Fi stalls recover by rejoining, radio restart only as last resort; low-RAM board restart removed; Wi-Fi drop reason logged; wheel speeds and ABS/ESP/EDS/reverse flags on cockpit channels 40-44",
+  "version": "v1.1.59",
+  "notes": "OpenHaldex-S3 v1.1.59 (one-board-ble): ESP-NOW broadcasts off (RaceChrono has no OpenHaldex values for now); cockpit sender slows to 4/s while the head unit does not answer; Wi-Fi stalls recover by rejoining, radio restart only as last resort; low-RAM board restart removed; cockpit link back ~2 s sooner after a reconnect; Wi-Fi drop reason logged; wheel speeds and ABS/ESP/EDS/reverse flags on cockpit channels 40-44",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }

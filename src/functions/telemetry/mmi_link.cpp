@@ -614,16 +614,9 @@ void mmiLinkTickImpl() {
     return;
   }
 
-  if (!g_udp_open) {
-    g_udp_open = g_udp.begin(0) == 1;  // any local port; acks come back to it
-    g_udp_open_ms = now;
-    if (!g_udp_open) {
-      LOG_ERROR("mmi", "UDP socket open failed");
-      next_due_ms = now + kProbeIntervalMs;
-      return;
-    }
-  }
-
+  // Before opening the socket: closing it afterwards (until v1.1.58) sent the
+  // first probe from a throwaway socket, so its ack was lost and the link only
+  // came back after a full port sweep (2-2.5 s more on every reconnect).
   if ((uint32_t)gateway != last_gateway) {
     last_gateway = (uint32_t)gateway;
     closeSocket();
@@ -636,6 +629,16 @@ void mmiLinkTickImpl() {
       LOG_WARN("mmi", "STA gateway is on the AP subnet 192.168.4.x");
     }
 #endif
+  }
+
+  if (!g_udp_open) {
+    g_udp_open = g_udp.begin(0) == 1;  // any local port; acks come back to it
+    g_udp_open_ms = now;
+    if (!g_udp_open) {
+      LOG_ERROR("mmi", "UDP socket open failed");
+      next_due_ms = now + kProbeIntervalMs;
+      return;
+    }
   }
 
   readIncoming(gateway);
