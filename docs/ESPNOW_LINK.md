@@ -1,5 +1,8 @@
 # ESP-NOW forwarder to the powertrain logger (v1.1.25)
 
+**Off since v1.1.58** (`OH_ENABLE_ESPNOW=0` in platformio.ini), as a suspect in
+the cockpit Wi-Fi stalls. TT-Engine then has no OpenHaldex values for RaceChrono.
+
 Plan agreed with the user (2026-11-29): the powertrain logger board
 (repo mqbtelemetryreader) becomes the single RaceChrono DIY device, because
 RaceChrono accepts only one. OpenHaldex keeps Haldex control, the app API over

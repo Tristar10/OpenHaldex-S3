@@ -448,69 +448,110 @@ static void radioPowerCycle() {
            (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
 }
 
-// Last resort if internal RAM still runs out (a leak not found yet): with
-// under 12 KB free for a minute Wi-Fi can no longer rejoin, so restart the
-// board, but only while the car is standing, never while driving.
-static void lowHeapGuard() {
-  static uint32_t low_since_ms = 0;
+// Log only. v1.1.57 restarted the board here below 3 km/h, which also fires at
+// a red light with the ignition on.
+static void lowHeapLog() {
+  static bool low = false;
   const uint32_t free_int = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-  const uint32_t now = millis();
-  if (free_int >= 12000) {
-    low_since_ms = 0;
-    return;
-  }
-  if (low_since_ms == 0) {
-    low_since_ms = now;
+  if (free_int < 12000 && !low) {
+    low = true;
     LOG_WARN("mem", "internal RAM low: free_int=%u largest=%u", (unsigned)free_int,
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-    return;
-  }
-  if (now - low_since_ms >= 60000 && received_vehicle_speed < 3) {
-    LOG_ERROR("mem", "internal RAM low for 60 s (free_int=%u), restarting while stopped", (unsigned)free_int);
-    Serial.printf("[MEM] internal RAM low for 60 s (free_int=%u), restarting\n", (unsigned)free_int);
-    delay(200);  // let the log reach flash
-    esp_restart();
+  } else if (free_int > 16000) {
+    low = false;
   }
 }
 
+// Why the STA dropped. Written by the Wi-Fi event task, logged by the maintain
+// task. Only drops of an established connection count, not failed joins.
+static volatile bool g_sta_evt_connected = false;
+static volatile uint8_t g_sta_drop_reason = 0;
+static volatile int8_t g_sta_drop_rssi = 0;
+static volatile uint32_t g_sta_drop_events = 0;
+
+static void onStaEvent(arduino_event_id_t event, arduino_event_info_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
+    g_sta_evt_connected = true;
+  } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED && g_sta_evt_connected) {
+    g_sta_evt_connected = false;
+    g_sta_drop_reason = info.wifi_sta_disconnected.reason;
+    g_sta_drop_rssi = info.wifi_sta_disconnected.rssi;
+    g_sta_drop_events = g_sta_drop_events + 1;
+  }
+}
+
+static void logStaDropReason() {
+  static uint32_t logged = 0;
+  const uint32_t n = g_sta_drop_events;
+  if (n == logged) return;
+  logged = n;
+  const uint8_t reason = g_sta_drop_reason;
+  // 8 = we left (rejoin or radio restart), 200 = hotspot beacons lost.
+  LOG_WARN("wifi", "STA drop #%lu: reason=%u (%s) rssi=%d", (unsigned long)n, (unsigned)reason,
+           WiFi.disconnectReasonName((wifi_err_reason_t)reason), (int)g_sta_drop_rssi);
+}
+
+static bool g_stall_rejoin = false;  // the current outage began with a stall rejoin
+
+// Called every 500 ms while joined. Two triggers: every send refused for
+// ~1.5 s, or the head unit silent for 6 s after having answered (once per
+// silence: it also goes silent when its receiver is switched off).
+// Recovery is a plain leave/rejoin with the radio left on: powering the radio
+// off mid-stall lost ~9 KB of internal RAM each time (37 -> 29 -> 20 -> 12 KB
+// in the car, v1.1.57), while ordinary drops gave the memory back. The radio
+// restart remains for when two rejoins in a row brought no answer.
 static void wifiTxStallCheck() {
-  static uint32_t last_en_sent = 0, last_en_fail = 0, last_mmi_sent = 0, last_mmi_fail = 0;
-  static uint8_t strikes = 0;
-  EspnowLinkStats en;
-  espnowLinkGetStats(en);
+  static uint32_t last_mmi_sent = 0, last_mmi_fail = 0, last_acks = 0, quiet_since_ms = 0, last_call_ms = 0;
+  static uint8_t strikes = 0, tries = 0;
+  const uint32_t now = millis();
   MmiLinkStats mm;
   mmiLinkGetStats(mm);
-  const bool en_stuck = en.ready && en.sent == last_en_sent && en.failed > last_en_fail;
-  const bool mmi_stuck = mm.sent == last_mmi_sent && mm.sendFail > last_mmi_fail;
-  last_en_sent = en.sent;
-  last_en_fail = en.failed;
+  if (now - last_call_ms > 1500) {  // just (re)joined
+    quiet_since_ms = now;
+    strikes = 0;
+  }
+  last_call_ms = now;
+  if (mm.acks != last_acks) {
+    last_acks = mm.acks;
+    quiet_since_ms = now;
+    tries = 0;
+  }
+  const bool refused = mm.sent == last_mmi_sent && mm.sendFail > last_mmi_fail;
   last_mmi_sent = mm.sent;
   last_mmi_fail = mm.sendFail;
-  strikes = (en_stuck || mmi_stuck) ? strikes + 1 : 0;
-  // Checked every 500 ms: three in a row = ~1.5 s with every send refused.
-  if (strikes < 3) {
+  strikes = refused ? strikes + 1 : 0;
+  const bool stuck = strikes >= 3;
+  const bool silent = last_acks != 0 && tries == 0 && now - quiet_since_ms >= 6000;
+  if (!stuck && !silent) {
     return;
   }
   strikes = 0;
+  tries++;
+  const bool power_cycle = stuck && tries > 2;
   g_tx_stall_recoveries++;
-  g_tx_stall_last_ms = millis();
-  Serial.printf("[WIFI] TX stall (espnow=%d mmi=%d), restarting the radio (#%lu)\n", en_stuck ? 1 : 0,
-                mmi_stuck ? 1 : 0, (unsigned long)g_tx_stall_recoveries);
-  // Snapshot for the cause: heap exhaustion vs radio/air (BLE coexistence,
-  // head unit not acking). Kept in the board log.
-  LOG_WARN("wifi", "TX stall #%lu: free_int=%u largest=%u rssi=%d ble_backlog=%d mmi_acks=%lu up=%lus",
-           (unsigned long)g_tx_stall_recoveries,
+  g_tx_stall_last_ms = now;
+  LOG_WARN("wifi", "stall #%lu (%s): %s; free_int=%u largest=%u rssi=%d ble_conn=%d mmi_acks=%lu up=%lus",
+           (unsigned long)g_tx_stall_recoveries, stuck ? "sends refused" : "no answer",
+           power_cycle ? "restarting the radio" : "rejoining",
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
            (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), (int)WiFi.RSSI(),
-           racechronoBleBacklog() ? 1 : 0, (unsigned long)mm.acks, (unsigned long)(millis() / 1000));
-  LOG_WARN("wifi", "TX stall, restarting the radio (#%lu)", (unsigned long)g_tx_stall_recoveries);
-  // A rejoin alone does not free the stuck TX buffers: in the car (v1.1.42)
-  // the STA then stayed down until the 60 s radio restart below. Power the
-  // radio down and up straight away instead (~3 s gap instead of ~70 s).
-  radioPowerCycle();
+           racechronoBleConnections(), (unsigned long)mm.acks, (unsigned long)(now / 1000));
+  if (power_cycle) {
+    tries = 0;
+    g_radio_restarts++;
+    g_radio_restart_last_ms = now;
+    radioPowerCycle();
+    return;
+  }
+  g_stall_rejoin = true;
+  WiFi.disconnect(false, false);
+  vTaskDelay(pdMS_TO_TICKS(500));  // let the driver drop its queued frames
+  applyStaPolicy(true);
 }
 
 static constexpr uint32_t kRadioRestartAfterMs = 60000;
+static constexpr uint32_t kRadioRestartAfterStallMs = 30000;  // a stall rejoin that never got back on
+static constexpr uint32_t kRadioRestartAgainMs = 300000;      // further restarts in the same outage
 
 static void wifiStaMaintainTask(void* arg) {
   (void)arg;
@@ -518,12 +559,15 @@ static void wifiStaMaintainTask(void* arg) {
   // and the starter cranks a second or two later. Keeping the Wi-Fi radio
   // (current spikes, ~45 KB of heap) out of that window leaves the supply
   // and the heap to CAN and BLE. The MMI hotspot takes far longer to come up.
+  WiFi.onEvent(onStaEvent);
   vTaskDelay(pdMS_TO_TICKS(kWifiStartDelayMs));
   applyStaPolicy(true);
   bool last_connected = false;
   uint32_t down_since_ms = 0;
+  bool restarted_this_outage = false;
   uint8_t tick = 0;
   for (;;) {
+    logStaDropReason();
     // The stall check runs every 500 ms; the hotspot policy (NVS reads,
     // reconnects, radio restart) keeps its 2 s cadence.
     if ((tick++ & 3) != 0) {
@@ -534,7 +578,7 @@ static void wifiStaMaintainTask(void* arg) {
       continue;
     }
     applyStaPolicy(false);
-    lowHeapGuard();
+    lowHeapLog();
     const bool now_connected = g_wifi_on && (WiFi.status() == WL_CONNECTED);
     if (now_connected != last_connected) {
       if (now_connected) {
@@ -549,22 +593,30 @@ static void wifiStaMaintainTask(void* arg) {
     if (now_connected) {
       wifiTxStallCheck();
       down_since_ms = 0;
+      restarted_this_outage = false;
+      g_stall_rejoin = false;
     } else if (g_wifi_on && !g_scan_pending) {
       // Seen after a TX-stall rejoin (v1.1.34): the STA stayed disconnected
       // for minutes while every send failed with NO_MEM, so begin() alone
       // never got through. Off the hotspot for 60 s despite retries: power
       // the Wi-Fi radio down and up, which frees the stuck TX buffers.
-      // ESP-NOW follows the radio (espnowLinkTick re-inits it).
+      // ESP-NOW follows the radio (espnowLinkTick re-inits it). Restarts can
+      // cost internal RAM, so repeat only every 5 min while the hotspot is away.
       const uint32_t now = millis();
+      const uint32_t wait_ms = restarted_this_outage ? kRadioRestartAgainMs
+                               : g_stall_rejoin      ? kRadioRestartAfterStallMs
+                                                     : kRadioRestartAfterMs;
       if (down_since_ms == 0) {
         down_since_ms = now;
-      } else if (now - down_since_ms >= kRadioRestartAfterMs) {
+      } else if (now - down_since_ms >= wait_ms) {
         g_radio_restarts++;
         g_radio_restart_last_ms = millis();
         Serial.printf("[WIFI] not joined for %lus, restarting the radio (#%lu)\n",
                       (unsigned long)((now - down_since_ms) / 1000), (unsigned long)g_radio_restarts);
-        LOG_WARN("wifi", "not joined for 60 s, restarting the radio (#%lu)", (unsigned long)g_radio_restarts);
+        LOG_WARN("wifi", "not joined for %lu s, restarting the radio (#%lu)",
+                 (unsigned long)((now - down_since_ms) / 1000), (unsigned long)g_radio_restarts);
         radioPowerCycle();
+        restarted_this_outage = true;
         down_since_ms = millis();
       }
     }

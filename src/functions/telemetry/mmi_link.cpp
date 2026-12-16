@@ -31,6 +31,8 @@ constexpr uint16_t kPortDefault = 49160;
 constexpr uint32_t kKey = 0;                 // ttlink -k
 constexpr uint32_t kStreamIntervalMs = 40;   // 25 Hz once the head unit answers
 constexpr uint32_t kProbeIntervalMs = 250;   // until then, one probe per 250 ms, next port each time
+constexpr uint32_t kQuietMs = 300;          // no ack this long -> slow down until one arrives
+constexpr uint32_t kQuietIntervalMs = 250;
 constexpr uint32_t kLinkTimeoutMs = 3000;    // no ack this long -> back to probing
 constexpr uint32_t kSocketRecycleMs = 10000; // unanswered probing this long -> new socket
 constexpr uint32_t kIdleIntervalMs = 500;    // STA not connected
@@ -66,6 +68,8 @@ enum : uint16_t {
   CH_LAUNCH_STATE = 25,  // board launch detector: 0 idle, 1 armed, 2 running, 3 done, 4 aborted
   CH_LAUNCH_TIME = 26,   // s: running time, or the 0-100 km/h result when done
   CH_SELECTOR = 31,      // GE_Fahrstufe: 5 P, 6 R, 7 N, 8 D, 9 S (only while GETRIEBE_11 is fresh)
+  CH_WHEEL_FL = 40,      // km/h (0.01 steps); 41 FR, 42 RL, 43 RR
+  CH_CHASSIS_FLAGS = 44, // bit0 ABS, bit1 ESP, bit2 EDS active, bit3 reverse
   CH_UPTIME = 60,        // s
   CH_RSSI = 61,          // dBm
   CH_SENT = 62,
@@ -240,6 +244,17 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   len = addValue(buf, len, count, CH_DSG_LAUNCH, received_dsg_launch_active ? 1.0f : 0.0f);
   len = addValue(buf, len, count, CH_LAUNCH_STATE, (float)launchState());
   len = addValue(buf, len, count, CH_LAUNCH_TIME, launchElapsedMs() / 1000.0f);
+  // For the log, not drawn: every other full frame (12.5 Hz).
+  static bool chassis_turn = false;
+  chassis_turn = !chassis_turn;
+  if (chassis_turn) {
+    for (int i = 0; i < 4; i++) {
+      len = addValue(buf, len, count, CH_WHEEL_FL + i, received_wheel_speed_centi[i] / 100.0f);
+    }
+    len = addValue(buf, len, count, CH_CHASSIS_FLAGS,
+                   (float)((received_abs_active ? 1 : 0) | (received_esp_active ? 2 : 0) |
+                           (received_eds_active ? 4 : 0) | (received_reverse_active ? 8 : 0)));
+  }
   }
   len = addValue(buf, len, count, CH_PRESET, presetsActiveId());
   len = addValue(buf, len, count, CH_MANUAL_LOCK,
@@ -497,6 +512,14 @@ void noteSendResult(bool ok, uint32_t now) {
   }
 }
 
+// The head unit normally acks within ~70 ms. Once it goes quiet, stop pushing
+// 50 frames/s into the radio: they only pile up in the driver's TX queue in
+// internal RAM. 4 frames/s keep asking; the first ack restores the full rate.
+bool ackQuiet(uint32_t now) {
+  const uint32_t last = g_last_ack_ms;
+  return last != 0 && (int32_t)(now - last) > (int32_t)kQuietMs;
+}
+
 void mmiLinkTickImpl() {
   static uint16_t seq = 0;
   static uint32_t sent = 0;
@@ -504,8 +527,17 @@ void mmiLinkTickImpl() {
   static uint32_t last_gateway = 0;
   static uint32_t next_due_ms = 0;
   static uint32_t next_fast_ms = 0;
+  static bool slowed = false;
 
   const uint32_t now = millis();
+  // Answered again: send a full frame now and go back to 25 Hz.
+  if (slowed && g_fast_gw != 0) {
+    readIncoming(IPAddress((uint32_t)g_fast_gw));
+    if (!ackQuiet(millis())) {
+      slowed = false;
+      next_due_ms = now;
+    }
+  }
   if ((int32_t)(now - next_due_ms) < 0) {
     const uint8_t hz = g_fast_hz;
     const uint32_t gw = g_fast_gw;
@@ -515,7 +547,7 @@ void mmiLinkTickImpl() {
       readIncoming(IPAddress(gw));
     }
     // Skip if the full frame is due within 4 ms: it carries the same values.
-    if (hz == 0 || gw == 0 || testActive(now) || (int32_t)(now - next_fast_ms) < 0 ||
+    if (hz == 0 || gw == 0 || slowed || ackQuiet(now) || testActive(now) || (int32_t)(now - next_fast_ms) < 0 ||
         (int32_t)(next_due_ms - now) <= 4) {
       return;
     }
@@ -608,7 +640,7 @@ void mmiLinkTickImpl() {
 
   readIncoming(gateway);
 
-  uint8_t buf[12 + 6 * 32];  // 25 values today
+  uint8_t buf[12 + 6 * 32];  // 30 values at most today
   const size_t len = buildDatagram(buf, seq, sent);
   bool send_ok = false;
   if (g_udp.beginPacket(gateway, g_port) == 1) {
@@ -692,7 +724,15 @@ void mmiLinkTickImpl() {
   if (!linked) {
     g_port = just_lost ? g_good_port : nextPort(g_port);
   }
-  const uint32_t interval = linked ? kStreamIntervalMs : kProbeIntervalMs;
+  const bool quiet = linked && ackQuiet(now);
+  static uint32_t quiet_logged_ms = 0;
+  if (quiet && !slowed && (quiet_logged_ms == 0 || now - quiet_logged_ms >= 10000)) {
+    quiet_logged_ms = now;
+    LOG_WARN("wifidiag", "no ack for %ld ms, slowing to 4/s: rssi=%d free_int=%u", (long)(now - g_last_ack_ms),
+             (int)WiFi.RSSI(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  }
+  slowed = quiet;
+  const uint32_t interval = !linked ? kProbeIntervalMs : quiet ? kQuietIntervalMs : kStreamIntervalMs;
   next_due_ms += interval;
   if ((int32_t)(now - next_due_ms) >= 0) {
     next_due_ms = now + interval;
