@@ -638,6 +638,12 @@ void wifiApplySettings() {
 
 void setup() {
 
+#if ARDUINO_USB_MODE
+  // Plugged in but nobody reading: give up after 5 ms instead of 100 per print.
+  // Not 0, the core's write loop would never give up then.
+  Serial.setTxTimeoutMs(5);
+  Serial.setTxBufferSize(1024);
+#endif
   Serial.begin(115200);
   bootHistoryInit();
   // General allocations over 256 B go to the (otherwise idle) 8 MB PSRAM.

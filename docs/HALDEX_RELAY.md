@@ -92,6 +92,7 @@ switch its Bluetooth on for a while; it cannot change a Haldex setting.
 | Flash everything or only the firmware? | Only the firmware (`flash.py --firmware-only`) | Done 2026-12-17 11:10, engine off. The stored files had not changed since v1.1.60, so this kept the maps and logs. The flasher now follows a board by its serial number because both boards were plugged in. |
 | Silent only on the move, or whenever the engine runs? | Whenever it runs (v1.1.63) | Drive of 2026-12-17: OpenHaldex's radio jammed three times (one 37 s cockpit outage), each time with Bluetooth on next to ESP-NOW and the cockpit link, none in about 9 min with it silent. Too few to prove the cause, but parked silence costs nothing because the app can wake Bluetooth through TT-Engine. |
 | How long to wait after a jam before restarting the radio? | 8 s instead of 30 s (v1.1.63) | Rejoining did not cure the jam that was seen through to the end; the restart did within about 2 s. Each jam costs about 9 KB of internal RAM for good (36, 27, 17 KB), still unsolved. |
+| Free internal RAM for the radio? | Yes, v1.1.64 and v1.1.65 | CAN viewer history to PSRAM (15 KB), chip's own USB port instead of TinyUSB (22 KB), NimBLE host buffers really in PSRAM (the setting had been overridden by the framework, see `include/oh_sdkconfig.h`). Margin for recovering from a jam; not shown to prevent one. |
 | Encrypt OHC1? | No | The worst a stranger in radio range can do is keep Bluetooth on. Settings still need the paired link. |
 
 ## Known limits

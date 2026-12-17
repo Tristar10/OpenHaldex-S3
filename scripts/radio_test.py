@@ -8,11 +8,11 @@ the board.
 """
 import argparse
 import datetime
-import glob
 import sys
 import time
 
 import serial
+import serial.tools.list_ports
 
 CMD = {"run": "TEST RUN", "runany": "TEST RUN ANY", "hold": "TEST HOLD", "stop": "TEST STOP", "watch": None}
 
@@ -22,15 +22,16 @@ ap.add_argument("--port")
 ap.add_argument("--out")
 a = ap.parse_args()
 
-# Running firmware names its port after the MAC; OpenHaldex is E8F60A8DC7A0.
-ports = [a.port] if a.port else glob.glob("/dev/cu.usbmodemE8F60A8DC7A0*")
+# Found by serial number, the port name differs between firmware versions.
+ports = [a.port] if a.port else [p.device for p in serial.tools.list_ports.comports()
+                                  if (p.serial_number or "").replace(":", "").upper() == "E8F60A8DC7A0"]
 if len(ports) != 1:
     sys.exit(f"OpenHaldex port not found (saw {ports or 'none'}); give --port")
 out = a.out or f"radio_test_{datetime.datetime.now():%Y%m%d_%H%M%S}_{a.what}.log"
 
 s = serial.Serial()
 s.port, s.baudrate, s.timeout = ports[0], 115200, 0.2
-s.dtr, s.rts = True, False
+s.dtr, s.rts = True, True  # both on: never the pattern that resets the chip
 s.open()
 print(f"logging to {out}")
 if CMD[a.what]:

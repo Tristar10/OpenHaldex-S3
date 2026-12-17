@@ -143,6 +143,13 @@ def device_score(device: dict[str, str]) -> int:
 
 
 def choose_port(pio: Path, requested: str | None) -> str:
+    if requested and "/" not in requested and not requested.upper().startswith("COM"):
+        # A serial number: the port name is not stable on the chip's own USB port.
+        wanted = requested.replace(":", "").upper()
+        for device in list_serial_devices(pio):
+            if board_serial(device) == wanted:
+                return str(device["port"])
+        raise FlashError(f"Board {requested} is not plugged in.")
     if requested:
         return requested
 
@@ -236,6 +243,8 @@ def enter_download_mode(pio: Path, port: str, python_executable: str) -> str:
     """
     devices = list_serial_devices(pio, announce=False)
     before = {str(d["port"]) for d in devices}
+    if any(str(d["port"]) == port and ":" in str(d.get("hwid", "")).partition("SER=")[2].split(" ")[0] for d in devices):
+        return port  # chip's own USB port (v1.1.65+, or already in download mode): esptool resets it
     serial = next((board_serial(d) for d in devices if str(d["port"]) == port), "")
     touch = (
         "import serial,sys,time\n"
@@ -295,7 +304,7 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="install only the firmware; keeps maps and logs (use when data/ did not change)",
     )
-    parser.add_argument("--port", help="serial port; auto-detected when omitted")
+    parser.add_argument("--port", help="serial port or USB serial number (E8F60A8DC7A0); auto-detected when omitted")
     parser.add_argument("--environment", default=DEFAULT_ENVIRONMENT, help=argparse.SUPPRESS)
     parser.add_argument(
         "--baud",
