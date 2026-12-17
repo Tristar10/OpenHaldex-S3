@@ -81,6 +81,10 @@ switch its Bluetooth on for a while; it cannot change a Haldex setting.
 | Longer live packet or a second characteristic? | Longer packet | Same number of notifications, so no extra radio slots or task wake-ups on TT-Engine. |
 | May Bluetooth slow the ECU polling? | `udsPoll` gets priority 3, above `rcBle` (2) | Polling always goes first. TT-Engine counts answers/s with and without the app, so this can be checked. |
 | What if ESP-NOW brings the 4-5 s stalls back? | Switch in the app (stored on the board) | On and off can be compared on one drive, without a laptop. |
+| First an hour of driving with ESP-NOW off? | No, straight to on | The radio test showed no loss of smoothness with it (94 % under 15 ms), and the switch gives the comparison later without an extra drive. |
+| How does the app know a request arrived? | It waits for OpenHaldex to connect, 12 s at most | A connection is the proof that counts. TT-Engine's acknowledgement is only for its own repeats and for the status page. |
+| Phone locked or app killed while Bluetooth is awake? | The lease runs out after 20 s | OpenHaldex goes silent by itself; nobody has to switch it off. |
+| Edit presets from the app's saved list? | No, only apply them | Saving an old list could overwrite newer presets on the board. |
 | Encrypt OHC1? | No | The worst a stranger in radio range can do is keep Bluetooth on. Settings still need the paired link. |
 
 ## Known limits
