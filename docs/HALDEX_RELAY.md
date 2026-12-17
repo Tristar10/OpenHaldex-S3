@@ -89,10 +89,41 @@ switch its Bluetooth on for a while; it cannot change a Haldex setting.
 - TT-Engine uses one radio for Bluetooth, the cockpit and ESP-NOW. Broadcast OHT1
   frames can be lost while its Bluetooth is busy; `lost` in its status counts them.
 
-## Status
+## Status (2026-12-16, night)
 
 | Part | Version | State |
 | --- | --- | --- |
-| OpenHaldex | v1.1.62 | Built; rules, packets and clock rollover simulated. Not in the car yet. |
-| TT-Engine | v0.1.32 | Requested from its session. |
-| App | 0.9.17 | In work. |
+| OpenHaldex | v1.1.62 | Built and pushed. Simulated on the Mac: driving rule, leases, lost phone, clock rollover. |
+| TT-Engine | v0.1.32 (38690b2) | Built and pushed by its session. Its packet code is checked against ours. |
+| App | 0.9.17 | Built and pushed. Wake and release logic run against a fake car; pages checked in the simulator. |
+
+Nothing of this has run on the boards or in the car yet.
+
+Install all three together. Any mix still works, without the new parts: an
+old TT-Engine ignores the extra entries, and an old app ignores the longer
+live packet.
+
+## Car test
+
+Parked, ignition on:
+
+1. Home says "OpenHaldex", connected directly. TT-Engine status in the app:
+   `openhaldex` has `linked` = yes and a small `relayAgeMs`.
+2. Change a mode, a preset and the lock once each from the cockpit's wheel
+   pop-up, so the board log and the head unit log can be compared.
+
+Driving (a passenger uses the phone, or stop first):
+
+3. About 5 s after moving off, Home says "Live via TT-Engine" and the values
+   keep moving. The cockpit should be as smooth as on 2026-12-16.
+4. Tap a preset on Home. Expected: "Waking OpenHaldex...", done in about 2-4 s.
+   The cockpit may be choppy for about 10 s.
+5. Open Modes for 30 s, then go back to Home. Choppy while open, smooth after.
+6. Drive normally for as long as possible, with RaceChrono connected for part of
+   it. Note the time of any dropout.
+
+If 4-5 s dropouts come back: More, Wi-Fi, "Send to TT-Engine" off, and keep
+driving for a while to compare.
+
+Afterwards, before switching off: the app's Engine, "ECU over OBD" page (answers/s by
+Bluetooth use) and TT-Engine status (`lost`, `wakeRequests`, `wakeAcked`).

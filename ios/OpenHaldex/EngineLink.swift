@@ -21,6 +21,9 @@ final class EngineLink: NSObject, ObservableObject {
     @Published private(set) var deviceName = ""
     /// The board's JSON API is reachable (firmware v0.1.3+).
     @Published private(set) var apiReady = false
+    /// OpenHaldex's live status as TT-Engine hears it over ESP-NOW (v0.1.32+),
+    /// nil once it is older than 2 s. See docs/HALDEX_RELAY.md.
+    @Published private(set) var relayed: LiveStatus?
 
     /// Fresh powertrain data, if any (nil when disconnected or stale).
     var fresh: EngineStatus? {
@@ -63,7 +66,11 @@ final class EngineLink: NSObject, ObservableObject {
         guard central != nil else { return }
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         peripheral = nil
+        rx = nil
+        apiReady = false
+        pipe.failAll("Disconnected")
         status = nil
+        relayed = nil
         start()
     }
 
@@ -93,6 +100,7 @@ final class EngineLink: NSObject, ObservableObject {
         apiReady = false
         pipe.failAll("Disconnected")
         status = nil
+        relayed = nil
         state = .off
         start()
     }
@@ -108,7 +116,9 @@ final class EngineLink: NSObject, ObservableObject {
 extension EngineLink: CBCentralManagerDelegate {
     nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
         Task { @MainActor in
-            if central.state == .poweredOn { self.start() } else { self.state = .off; self.peripheral = nil }
+            if central.state == .poweredOn { self.start() } else {
+                self.state = .off; self.peripheral = nil; self.apiReady = false; self.status = nil; self.relayed = nil
+            }
         }
     }
 
@@ -170,7 +180,11 @@ extension EngineLink: CBPeripheralDelegate {
         }
         guard characteristic.uuid == EngineLink.liveChar else { return }
         let s = EngineStatus(d)
-        Task { @MainActor in if let s { self.status = s } }
+        let relay = LiveStatus(relayedIn: d)
+        Task { @MainActor in
+            if let s { self.status = s }
+            if relay != self.relayed { self.relayed = relay }
+        }
     }
 }
 
@@ -215,7 +229,17 @@ extension EngineLink {
     }
 }
 
-/// TT-Engine live packet v1, 24 bytes little-endian, 10 Hz.
+extension LiveStatus {
+    /// Bytes 31-63 of TT-Engine's live packet: age in 20 ms steps (255 = none),
+    /// then OpenHaldex's 27-byte live status and its Bluetooth state.
+    init?(relayedIn d: Data) {
+        let b = [UInt8](d)
+        guard b.count >= 64, b[31] < 100 else { return nil }
+        self.init(Data(b[32..<59]))
+    }
+}
+
+/// TT-Engine live packet v1, 24 bytes little-endian (64 since v0.1.32), 10 Hz.
 /// Missing values are u8 0xFF / u16 0xFFFF / s16 0x7FFF and decode to nil.
 struct EngineStatus: Equatable {
     var powertrainFresh = false

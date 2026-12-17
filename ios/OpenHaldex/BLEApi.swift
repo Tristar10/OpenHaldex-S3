@@ -27,8 +27,15 @@ final class BLEApi: NSObject, ObservableObject {
     /// The board closed the link itself: firmware v1.1.61+ keeps Bluetooth
     /// silent while driving, so it is back once the car stops.
     @Published private(set) var silentWhileDriving = false
-    /// Compact 5 Hz status pushed by the controller (see LiveStatus).
+    /// Compact 5 Hz status (see LiveStatus): from the controller itself, or
+    /// through TT-Engine while this link is down.
     @Published private(set) var live: LiveStatus?
+    /// `live` comes through TT-Engine.
+    @Published private(set) var relaying = false
+    /// Asked TT-Engine to wake the controller's Bluetooth; waiting for it.
+    @Published var waking = false
+    private var direct: LiveStatus?
+    private var relayed: LiveStatus?
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -76,10 +83,24 @@ final class BLEApi: NSObject, ObservableObject {
         return s
     }
 
+    func setRelayed(_ s: LiveStatus?) {
+        relayed = s
+        updateLive()
+    }
+
+    private func updateLive() {
+        let viaEngine = direct == nil && relayed != nil
+        if relaying != viaEngine { relaying = viaEngine }
+        let now = direct ?? relayed
+        if live != now { live = now }
+    }
+
     func reconnect() {
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         peripheral = nil
         rx = nil
+        direct = nil
+        updateLive()
         startScan()
     }
 
@@ -226,7 +247,8 @@ extension BLEApi: CBCentralManagerDelegate {
         Task { @MainActor in
             self.peripheral = nil
             self.rx = nil
-            self.live = nil
+            self.direct = nil
+            self.updateLive()
             self.silentWhileDriving = byBoard
             self.failAll(byBoard ? "Connects after 20 s stopped" : "Disconnected")
             self.startScan()
@@ -275,7 +297,7 @@ extension BLEApi: CBPeripheralDelegate {
         guard let data = characteristic.value else { return }
         if characteristic.uuid == BLEApi.liveChar {
             let status = LiveStatus(data)
-            Task { @MainActor in self.live = status }
+            Task { @MainActor in self.direct = status; self.updateLive() }
         } else if characteristic.uuid == BLEApi.txChar {
             Task { @MainActor in self.handleFragment(data) }
         }

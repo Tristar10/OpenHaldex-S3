@@ -9,16 +9,17 @@ enum IntentError: LocalizedError {
     case notConnected
     var errorDescription: String? {
         switch self {
-        case .notConnected: "OpenHaldex isn't connected. While you drive, it connects after about 20 seconds stopped."
+        case .notConnected: "OpenHaldex isn't connected. While you drive, it needs TT-Engine connected, or about 20 seconds stopped."
         }
     }
 }
 
 extension AppModel {
-    /// Waits for the BLE link (the app may have just been launched for Siri).
+    /// Waits until a request can go out (the app may have just been launched for
+    /// Siri): connected, or TT-Engine can wake the controller.
     func waitUntilConnected(seconds: Double = 12) async throws {
         let deadline = Date().addingTimeInterval(seconds)
-        while !connected {
+        while !connected && !canWake {
             if Date() > deadline { throw IntentError.notConnected }
             try await Task.sleep(nanoseconds: 200_000_000)
         }
@@ -133,9 +134,8 @@ struct HaldexStatusIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let model = AppModel.shared
-        try await model.waitUntilConnected()
-        // The live channel arrives at 5 Hz; give it a moment after a cold start.
-        for _ in 0..<15 where model.api.live == nil {
+        // Directly or through TT-Engine; give it time after a cold start.
+        for _ in 0..<120 where model.api.live == nil {
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         guard let l = model.api.live else { throw IntentError.notConnected }

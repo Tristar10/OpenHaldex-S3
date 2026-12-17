@@ -51,15 +51,31 @@ final class PresetStore: ObservableObject {
     @Published var version = 0
     @Published var active: Int?
     @Published var custom = false
+    private static let cacheKey = "presets.cache"
 
-    func load(_ model: AppModel) async {
-        guard let j = try? await model.get("/api/presets") else { return }
+    /// Starts with the last list read, so Home has the buttons while the
+    /// controller's Bluetooth is silent. A stale version is refused by the board
+    /// and reloaded in apply().
+    init() {
+        guard let d = UserDefaults.standard.data(forKey: Self.cacheKey) else { return }
+        let j = JSON(data: d)
         items = j["presets"].array.map(PresetItem.init)
         version = j["version"].intValue
+    }
+
+    @discardableResult
+    func load(_ model: AppModel) async -> Bool {
+        guard let j = try? await model.get("/api/presets") else { return false }
+        items = j["presets"].array.map(PresetItem.init)
+        version = j["version"].intValue
+        if let raw = j.raw, let d = try? JSONSerialization.data(withJSONObject: raw) {
+            UserDefaults.standard.set(d, forKey: Self.cacheKey)
+        }
         let a = j["active"].intValue
         active = a == 255 ? nil : a
         custom = j["custom"].boolValue
         OpenHaldexShortcuts.updateAppShortcutParameters()  // Siri learns the preset names
+        return true
     }
 
     func apply(_ item: PresetItem, model: AppModel) {
@@ -161,8 +177,7 @@ struct PresetsEditor: View {
         .navigationTitle("Presets")
         .toolbar { EditButton() }
         .task {
-            await presets.load(model)
-            draft = presets.items
+            if await presets.load(model) { draft = presets.items }  // never edit a cached list
             if let j = try? await model.get("/api/maps") {
                 maps = j["maps"].array.map { $0["path"].stringValue }.filter { !$0.isEmpty }
             }

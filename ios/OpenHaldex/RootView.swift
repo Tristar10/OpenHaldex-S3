@@ -2,20 +2,30 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var tab = Tab.home
+
+    enum Tab: Hashable {
+        case home, modes, setup, diag, more
+        /// Pages about the controller keep its Bluetooth awake while open. Home
+        /// doesn't: it shows relayed values and wakes it per tap.
+        var needsController: Bool { self == .modes || self == .setup || self == .diag }
+    }
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             HomeView()
-                .tabItem { Label("Home", systemImage: "car.rear") }
+                .tabItem { Label("Home", systemImage: "car.rear") }.tag(Tab.home)
             ModesView()
-                .tabItem { Label("Modes", systemImage: "chart.xyaxis.line") }
+                .tabItem { Label("Modes", systemImage: "chart.xyaxis.line") }.tag(Tab.modes)
             SetupView()
-                .tabItem { Label("Setup", systemImage: "gearshape") }
+                .tabItem { Label("Setup", systemImage: "gearshape") }.tag(Tab.setup)
             DiagView()
-                .tabItem { Label("Diagnostics", systemImage: "stethoscope") }
+                .tabItem { Label("Diagnostics", systemImage: "stethoscope") }.tag(Tab.diag)
             MoreView()
-                .tabItem { Label("More", systemImage: "ellipsis.circle") }
+                .tabItem { Label("More", systemImage: "ellipsis.circle") }.tag(Tab.more)
         }
+        .onChange(of: tab.needsController && scenePhase == .active, initial: true) { _, on in model.holdHaldex(on) }
         .tint(Theme.cyan)
         .scrollContentBackground(.hidden)
         .background(ThemeBackground())
@@ -37,6 +47,8 @@ struct ConnectionBadge: View {
 
     private var text: String {
         if Mock.enabled { return "Simulator (sample data)" }
+        if api.waking && api.state != .ready { return "Waking OpenHaldex…" }
+        if api.relaying && (api.state == .scanning || api.state == .connecting) { return "Live via TT-Engine" }
         switch api.state {
         case .bluetoothOff: return "Bluetooth off"
         case .unauthorized: return "Bluetooth not allowed"
@@ -50,6 +62,7 @@ struct ConnectionBadge: View {
         if Mock.enabled { return .purple }
         switch api.state {
         case .ready: return .green
+        case .scanning where api.relaying && !api.waking: return Theme.cyan
         case .scanning, .connecting: return .yellow
         default: return .red
         }

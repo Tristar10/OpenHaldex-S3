@@ -36,7 +36,7 @@ struct HomeView: View {
         guard let i = a.firstIndex(of: "-demoLock"), i + 1 < a.count else { return nil }
         return Int(a[i + 1])
     }()
-    private var connected: Bool { Self.demo != nil || model.connected }
+    private var connected: Bool { Self.demo != nil || model.haldexLive }
     private var tempProtection: Bool { live?.tempProtection ?? s["telemetry"]["tempProtection"].boolValue }
     private var canOk: Bool {
         live.map { $0.canReady && !$0.busFailure } ?? (s["can"]["ready"].boolValue && !s["can"]["busFailure"].boolValue)

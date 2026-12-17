@@ -255,6 +255,8 @@ struct WifiView: View {
     @State private var fastHz = 0
     @State private var fastLoaded = false
     @State private var serverHz = 0
+    /// nil = firmware without the switch (before v1.1.62).
+    @State private var espnow: Bool?
     @State private var net = JSON(nil)
 
     var body: some View {
@@ -334,6 +336,20 @@ struct WifiView: View {
                     Text("Link lost alone = the head unit (tt-zoom) stopped answering. With a hotspot drop = the MMI hotspot dropped the board. With a TX stall = the board's Wi-Fi stopped sending and restarted its radio.")
                 }
             }
+            if let on = espnow {
+                Section {
+                    Toggle("Send to TT-Engine", isOn: Binding(get: { on }, set: { v in
+                        espnow = v
+                        model.perform(v ? "TT-Engine link on" : "TT-Engine link off") {
+                            do { try await model.post("/api/wifi", ["espnow": v]) } catch { espnow = !v; throw error }
+                        }
+                    }))
+                } header: {
+                    SectionTitle("TT-Engine link (ESP-NOW)")
+                } footer: {
+                    Text("On: RaceChrono and this app get the Haldex values through TT-Engine, and the app can change Haldex settings while driving. Turn it off only to check whether it causes cockpit dropouts. While it's off, the app connects to OpenHaldex after 20 s stopped.")
+                }
+            }
             Section {
                 Picker("Fast rpm / pedal / speed", selection: $fastHz) {
                     Text("Off").tag(0)
@@ -383,6 +399,7 @@ struct WifiView: View {
                 serverHz = j["mmiFastHz"].intValue
                 fastHz = serverHz
                 fastLoaded = true
+                espnow = j["espnow"].bool
             }
         }
     }

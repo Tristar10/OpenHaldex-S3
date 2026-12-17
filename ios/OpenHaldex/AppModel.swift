@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 
@@ -19,10 +20,27 @@ final class AppModel: ObservableObject {
     @Published private(set) var lastError: String?
     @Published var toast: String?
     private var pollTask: Task<Void, Never>?
+    private var subs = Set<AnyCancellable>()
+
+    // The controller's Bluetooth is silent while driving. TT-Engine can wake it
+    // for a short lease (docs/HALDEX_RELAY.md); it is renewed while a Haldex
+    // page is open or a request is running, and released shortly after.
+    private var holdingPage = false
+    private var requestsRunning = 0
+    private var lastLease = Date.distantPast
+    private var releaseTask: Task<Void, Never>?
+    private static let leaseSeconds = 20
 
     init() {
         logger.attach(api: api, engine: engine)
         monitor.attach(api: api, engine: engine) { [weak self] msg in self?.toast = msg }
+        engine.$relayed.sink { [weak self] in self?.api.setRelayed($0) }.store(in: &subs)
+        Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                await self?.keepLease()
+            }
+        }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refreshStatus()
@@ -31,12 +49,83 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The controller itself is connected (needed to change anything).
     var connected: Bool { api.state == .ready || Mock.enabled }
+    /// Live Haldex values are coming in, directly or through TT-Engine.
+    var haldexLive: Bool { connected || api.live != nil }
+    /// TT-Engine hears the controller and can wake its Bluetooth.
+    var canWake: Bool { engine.apiReady && engine.relayed != nil }
+
+    /// A page that works on the controller is open and the phone is in use.
+    func holdHaldex(_ on: Bool) {
+        guard holdingPage != on else { return }
+        holdingPage = on
+        if on {
+            releaseTask?.cancel()
+            lastLease = .distantPast
+            Task { await keepLease() }
+        } else {
+            releaseSoon(after: 0)
+        }
+    }
+
+    private func keepLease() async {
+        guard holdingPage || requestsRunning > 0, canWake, -lastLease.timeIntervalSinceNow > 5 else { return }
+        try? await lease(Self.leaseSeconds)
+    }
+
+    private func lease(_ seconds: Int) async throws {
+        lastLease = Date()
+        do {
+            _ = try await engine.call("POST", "/api/haldex/bluetooth", body: ["seconds": seconds], timeout: 5)
+        } catch {
+            lastLease = .distantPast
+            throw error
+        }
+    }
+
+    private func releaseSoon(after seconds: Double) {
+        releaseTask?.cancel()
+        releaseTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard let self, !Task.isCancelled, !self.holdingPage, self.requestsRunning == 0, self.canWake else { return }
+            try? await self.lease(0)
+        }
+    }
+
+    /// Runs one request on the controller, waking its Bluetooth first if needed.
+    func withController<T>(_ work: () async throws -> T) async throws -> T {
+        releaseTask?.cancel()
+        requestsRunning += 1
+        defer {
+            requestsRunning -= 1
+            if requestsRunning == 0 { releaseSoon(after: 8) }
+        }
+        if connected {
+            Task { await keepLease() }
+        } else if canWake {
+            try await wake()
+        }
+        return try await work()
+    }
+
+    private func wake() async throws {
+        api.waking = true
+        defer { api.waking = false }
+        if -lastLease.timeIntervalSinceNow > 2 { try await lease(Self.leaseSeconds) }
+        let deadline = Date().addingTimeInterval(12)
+        while !connected {
+            try Task.checkCancellation()
+            if Date() > deadline { throw BLEApi.ApiError(message: "OpenHaldex didn't connect, try again") }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
 
     func refreshStatus() async {
         guard connected else { return }
         do {
-            status = try await get("/api/status")
+            // Not through withController: this poll must not keep Bluetooth awake.
+            status = Mock.enabled ? Mock.response("/api/status") : try await api.get("/api/status")
             lastError = nil
         } catch {
             lastError = error.localizedDescription
@@ -46,19 +135,21 @@ final class AppModel: ObservableObject {
     // Thin wrappers so the simulator can run against canned data.
     func get(_ path: String, query: [String: String] = [:]) async throws -> JSON {
         if Mock.enabled { return Mock.response(path) }
-        return try await api.get(path, query: query)
+        return try await withController { try await api.get(path, query: query) }
     }
 
     @discardableResult
     func post(_ path: String, _ body: Any? = nil, query: [String: String] = [:],
               timeout: TimeInterval = 20) async throws -> JSON {
         if Mock.enabled { return JSON(["ok": true]) }
-        return try await api.call("POST", path, query: query, body: body, timeout: timeout)
+        return try await withController {
+            try await api.call("POST", path, query: query, body: body, timeout: timeout)
+        }
     }
 
     func text(_ path: String, query: [String: String] = [:]) async throws -> String {
         if Mock.enabled { return "mock log line 1\nmock log line 2\n" }
-        return try await api.text(path, query: query)
+        return try await withController { try await api.text(path, query: query) }
     }
 
     /// Runs a write and reports the outcome as a toast; refreshes status after.

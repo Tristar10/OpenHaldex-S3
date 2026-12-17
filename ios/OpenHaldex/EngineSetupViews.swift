@@ -360,10 +360,22 @@ struct EngineUdsView: View {
                     get: { stats["enabled"].boolValue },
                     set: { on in Task { _ = try? await engine.call("POST", "/api/uds", body: ["enabled": on]); await load() } }))
                 .disabled(!engine.apiReady || !stats["compiled"].boolValue)
-                ForEach(stats.keys.filter { $0 != "enabled" }, id: \.self) { k in ValueRow(k, stats[k].display) }
+                ForEach(stats.keys.filter { $0 != "enabled" && $0 != "rates" }, id: \.self) { k in ValueRow(k, stats[k].display) }
                 if let error { Text(error).font(.footnote).foregroundStyle(Theme.pink) }
             } header: { SectionTitle("OBD polling") } footer: {
                 Text("Timing (0x2004) and knock retard (0x200A-D) are read from the engine ECU over the OBD port (board channel A). The powertrain tap stays listen-only.")
+            }
+            if !stats["rates"].dict.isEmpty {
+                Section {
+                    ForEach([("noApp", "Nothing connected"), ("app", "This app"), ("raceChrono", "RaceChrono"),
+                             ("appAndRaceChrono", "Both")], id: \.0) { key, title in
+                        let r = stats["rates"][key]
+                        ValueRow(title, r["seconds"].intValue == 0 ? "—"
+                                 : String(format: "%.1f /s over %d s", r["answersPerS"].doubleValue, r["seconds"].intValue))
+                    }
+                } header: { SectionTitle("ECU answers by Bluetooth use") } footer: {
+                    Text("Since TT-Engine started. About the same in every row means Bluetooth isn't slowing the ECU polling.")
+                }
             }
             Section {
                 TextField("DID (hex)", text: $did).textInputAutocapitalization(.never).autocorrectionDisabled()
