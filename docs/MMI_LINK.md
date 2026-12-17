@@ -115,6 +115,7 @@ u16, received u32, lost u32, head-unit uptime ms u32.
 | 40-43 | wheel speed FL, FR, RL, RR km/h (every other full frame; since v1.1.58) | `received_wheel_speed_centi` / 100 |
 | 44 | flags: bit0 ABS, bit1 ESP, bit2 EDS active, bit3 reverse (every other full frame; since v1.1.58) | |
 | 45 | parked radio test step, 1-6 = A1-A6, 7 = hold; only while it runs ([RADIO_TEST.md](RADIO_TEST.md)) | `radioTestStep()` |
+| 46 | 1 = Bluetooth on, 0 = silent while driving (4 times a second; not valid during a radio test, see 45) | `bleDriveSilent()` |
 | 60 | OpenHaldex uptime s | |
 | 61 | STA RSSI dBm | |
 | 62 | datagrams sent | |

@@ -39,6 +39,7 @@ uint32_t g_tx_stall_recoveries = 0;  // Wi-Fi TX-stall rejoins (one-board build)
 #include "functions/telemetry/racechrono_wifi.h"
 #endif
 #include "functions/telemetry/mmi_link.h"
+#include "functions/telemetry/ble_drive.h"
 #include "functions/presets/presets.h"
 
 #include <esp_heap_caps.h>
@@ -780,6 +781,7 @@ void loop() {
   mmiLinkTick();
   espnowLinkTick();
   radioTestTick();
+  bleDriveTick();
   bootHistoryTick();
   delay(10);
 }

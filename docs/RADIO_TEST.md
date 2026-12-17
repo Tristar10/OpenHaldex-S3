@@ -46,3 +46,25 @@ also go to the board log (tag `radiotest`).
   `tsf=0` = the hotspot clock was not available.
 
 Code: `src/functions/diag/radio_test.cpp`.
+
+## Result (car, 2026-12-16)
+
+| Step | RTT avg ms | under 15 ms |
+| --- | --- | --- |
+| A1 normal, app connected | 28.8 | 45 % |
+| A2 adverts 100-200 ms | 28.8 | 45 % |
+| A3 one advert a second | 29.2 | 45 % |
+| A4 silent | 13.9 | 84 % |
+| A5 silent + ESP-NOW | 11.9 | 94 % |
+| A6 normal again | 28.2 | 46 % |
+
+With any Bluetooth activity, frames sent after the first ~38 ms of a beacon
+period wait until its end. Silent, the round trip is flat across the period.
+The car started moving partway through; A6 still matched A1. No drops in any
+step, so this says nothing about the 4-5 s stalls.
+
+Since v1.1.61 Bluetooth is silent while driving
+(`src/functions/telemetry/ble_drive.cpp`): off after 3 s at 5 km/h or more with
+the cockpit link up; on after 20 s standing at idle (below 1300 rpm), without
+chassis CAN, or once the link has been down for 30 s. The board log (tag
+`bledrive`) has each change with its uptime, the same clock as channel 60.

@@ -607,7 +607,8 @@ float racechronoBleConnIntervalMs() {
 }
 
 bool racechronoBleSetRadioMode(BleRadioMode mode) {
-  if (mode == g_radio_mode) {
+  static bool applied = true;  // false: the last switch failed, so run it again
+  if (mode == g_radio_mode && applied) {
     return true;
   }
   NimBLEServer* server = NimBLEDevice::getServer();
@@ -627,7 +628,8 @@ bool racechronoBleSetRadioMode(BleRadioMode mode) {
       server->disconnect(handle);
     }
   }
-  return startAdvertisingForMode() && ok;
+  applied = startAdvertisingForMode() && ok;
+  return applied;
 }
 
 void racechronoBuildDecoded(uint32_t pids[4], uint8_t data[4][8]) {

@@ -666,7 +666,7 @@ void storageLoad() {
     if (loggingDebugCaptureActive()) {
       disableController = true;
       state.mode = MODE_STOCK;
-      LOG_WARN("storage", "Verbose debug profile active at boot; forcing STOCK controller-off");
+      LOG_WARN("storage", "CAN capture to file active at boot; forcing STOCK controller-off");
     }
     LOG_INFO("storage", "Settings loaded mode=%s gen=%d disableControl=%d", get_openhaldex_mode_string(state.mode),
              haldexGeneration, disableController ? 1 : 0);

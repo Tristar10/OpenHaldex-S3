@@ -254,14 +254,14 @@ static void enter_parked_sleep(const char* reason) {
   }
 
   LOG_INFO("power", "Entering parked sleep reason=%s wakeCause=%s", reason ? reason : "unknown", powerWakeCauseName());
+  // Save first: the STOCK below is only for the shutdown, not a choice to keep.
+  if (storageFsReady() && storageIsDirty()) {
+    storageSave();
+  }
   disableController = true;
   state.mode = MODE_STOCK;
   lock_target = 0.0f;
   modeTriggerRuntimeReset();
-
-  if (storageFsReady() && storageIsDirty()) {
-    storageSave();
-  }
 
   shutdown_wifi_for_sleep();
   haldexCanSleep();

@@ -482,7 +482,9 @@ bool dashboardSignalsSet(const String* slots, size_t count, uint32_t timeout_ms)
 }
 
 bool loggingDebugCaptureActive() {
-  return logDebugFirmwareEnabled || logDebugNetworkEnabled || logDebugCanEnabled || logCanToFileEnabled;
+  // Only raw CAN capture needs the bridge passive. The text debug switches used
+  // to count too, which put the controller in STOCK at every boot (v1.1.60).
+  return logCanToFileEnabled;
 }
 
 const char* get_openhaldex_mode_string(openhaldex_mode_t mode) {

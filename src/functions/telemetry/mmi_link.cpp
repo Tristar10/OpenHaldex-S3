@@ -11,6 +11,7 @@
 #include "functions/diag/radio_test.h"
 #include "functions/presets/presets.h"
 #include "functions/storage/storage.h"
+#include "functions/telemetry/ble_drive.h"
 #include "functions/telemetry/espnow_link.h"
 #include "functions/telemetry/racechrono_ble.h"
 
@@ -73,6 +74,7 @@ enum : uint16_t {
   CH_WHEEL_FL = 40,      // km/h (0.01 steps); 41 FR, 42 RL, 43 RR
   CH_CHASSIS_FLAGS = 44, // bit0 ABS, bit1 ESP, bit2 EDS active, bit3 reverse
   CH_RADIO_TEST = 45,    // step of the parked radio test, only while it runs
+  CH_BLE_ON = 46,        // 1 = Bluetooth on, 0 = silent while driving (for the log)
   CH_UPTIME = 60,        // s
   CH_RSSI = 61,          // dBm
   CH_SENT = 62,
@@ -307,6 +309,7 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   }
   len = addUptime(buf, len, count);
   if (slow || test) {
+    len = addValue(buf, len, count, CH_BLE_ON, bleDriveSilent() ? 0.0f : 1.0f);
     len = addValue(buf, len, count, CH_RSSI, (float)WiFi.RSSI());
     len = addValue(buf, len, count, CH_SENT, (float)sent);
   }
