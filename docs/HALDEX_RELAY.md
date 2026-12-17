@@ -156,3 +156,10 @@ Bluetooth use) and TT-Engine status (`lost`, `wakeRequests`, `wakeAcked`).
 - **Why it applies here:** OpenHaldex uses the same chip, framework and NimBLE version, and asked for 2M explicitly. Its 3 December interrupt-watchdog reset happened as the app connected.
 - **Decision:** allow 1M only (`setDefaultPhy(1M, 1M)` in `racechrono_ble.cpp`). The app needs a few hundred bytes/s, and RaceChrono now reads TT-Engine, so the slower PHY costs nothing that matters. Built before TT-Engine's phone test finished, so it can be flashed at the next park; the 2M preference was only for throughput we no longer use.
 - **Check:** at least 10 direct app connections while parked with no reset (boot history), then a drive.
+
+### Drive 2026-12-17 16:44-16:55 (OpenHaldex v1.1.65, TT-Engine v0.1.36, app 0.9.18)
+
+- **OpenHaldex:** no restart, no radio stall (ESP-NOW 0 failed sends all drive, including during cockpit drops), free internal RAM about 101 KB throughout, no BLE notify errors. Bluetooth silent while the engine ran.
+- **TT-Engine:** no restart; ESP-NOW from OpenHaldex linked throughout, longest gap 186 ms, loss about 11 % (5 % earlier today); relay age over 1 s once (1321 ms at 16:55:38).
+- **Cockpit drops, seen on both boards at the same moments:** 16:46:56 as the engine stopped (head unit stopped acking, both STAs stayed joined, about 5-10 s); 16:47:38 as the engine restarted (OpenHaldex's STA dropped, TT-Engine's stayed joined; about 18-20 s); 16:55:35 after engine off when parked (both STAs dropped, about 6-15 s). Conclusion: car side (head unit / hotspot reacting to engine stop and start), not the boards' radio.
+- **Not covered:** repeated app connects while moving (the app stayed connected all drive), RaceChrono, a drive over 20 minutes, the 1M-only Bluetooth build on OpenHaldex (v1.1.66, not yet flashed).
