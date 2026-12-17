@@ -33,6 +33,7 @@ uint32_t g_tx_stall_recoveries = 0;  // Wi-Fi TX-stall rejoins (one-board build)
 #endif
 #include "functions/power/power.h"
 #include "functions/diag/uds.h"
+#include "functions/diag/radio_test.h"
 #include "functions/telemetry/racechrono_ble.h"
 #if OH_ENABLE_RC3
 #include "functions/telemetry/racechrono_wifi.h"
@@ -48,8 +49,9 @@ static AsyncWebServer server(80);
 #endif
 
 // Internal RAM, not PSRAM, is the limit once BLE + CAN + Wi-Fi run together.
-// loopTask peaks ~4 KB; Arduino's default reserves 8 KB.
-SET_LOOP_TASK_STACK_SIZE(6 * 1024);
+// loopTask peaks ~4 KB (a little more in the radio test, which switches BLE
+// from loop()); Arduino's default reserves 8 KB.
+SET_LOOP_TASK_STACK_SIZE(7 * 1024);
 
 #if OH_ENABLE_WEB
 static const char* AP_SSID = "OpenHaldex-S3";
@@ -777,6 +779,7 @@ void loop() {
 #endif
   mmiLinkTick();
   espnowLinkTick();
+  radioTestTick();
   bootHistoryTick();
   delay(10);
 }

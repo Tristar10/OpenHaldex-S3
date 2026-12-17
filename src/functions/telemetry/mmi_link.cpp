@@ -8,6 +8,7 @@
 #include "functions/config/config.h"
 #include "functions/core/state.h"
 #include "functions/core/launch.h"
+#include "functions/diag/radio_test.h"
 #include "functions/presets/presets.h"
 #include "functions/storage/storage.h"
 #include "functions/telemetry/espnow_link.h"
@@ -15,6 +16,7 @@
 
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
+#include <esp_wifi.h>
 
 #include "freertos/FreeRTOS.h"
 
@@ -70,6 +72,7 @@ enum : uint16_t {
   CH_SELECTOR = 31,      // GE_Fahrstufe: 5 P, 6 R, 7 N, 8 D, 9 S (only while GETRIEBE_11 is fresh)
   CH_WHEEL_FL = 40,      // km/h (0.01 steps); 41 FR, 42 RL, 43 RR
   CH_CHASSIS_FLAGS = 44, // bit0 ABS, bit1 ESP, bit2 EDS active, bit3 reverse
+  CH_RADIO_TEST = 45,    // step of the parked radio test, only while it runs
   CH_UPTIME = 60,        // s
   CH_RSSI = 61,          // dBm
   CH_SENT = 62,
@@ -150,19 +153,59 @@ uint32_t g_sent_us[kRing];
 MmiTiming g_timing = {};
 uint32_t g_last_send_us = 0;
 
+volatile uint16_t g_last_seq = 0;
+
+// Radio test step window. Round trips count only for frames sent inside it.
+MmiStepTiming g_step = {};
+volatile bool g_step_on = false;
+uint32_t g_step_start_us = 0;
+int64_t g_tsf_offset_us = 0;  // hotspot TSF - esp_timer, at the step's start
+constexpr uint32_t kBeaconPeriodUs = 102400;
+
+void noteSendDt(MmiTiming& t, uint32_t dt) {
+  if (t.sendDtN == 0 || dt < t.sendDtMinUs) t.sendDtMinUs = dt;
+  if (dt > t.sendDtMaxUs) t.sendDtMaxUs = dt;
+  t.sendDtSumUs += dt;
+  t.sendDtN++;
+}
+
+void noteRtt(MmiTiming& t, uint32_t rtt_us) {
+  if (t.rttN == 0 || rtt_us < t.rttMinUs) t.rttMinUs = rtt_us;
+  if (rtt_us > t.rttMaxUs) t.rttMaxUs = rtt_us;
+  t.rttSumUs += rtt_us;
+  t.rttN++;
+}
+
 // Called under g_stats_mux after each accepted send.
 void timingNoteSend(uint16_t seq) {
   const uint32_t now_us = (uint32_t)esp_timer_get_time();
   g_sent_us[seq % kRing] = now_us;
   if (g_last_send_us != 0) {
     const uint32_t dt = now_us - g_last_send_us;
-    if (g_timing.sendDtN == 0 || dt < g_timing.sendDtMinUs) g_timing.sendDtMinUs = dt;
-    if (dt > g_timing.sendDtMaxUs) g_timing.sendDtMaxUs = dt;
-    g_timing.sendDtSumUs += dt;
-    g_timing.sendDtN++;
+    noteSendDt(g_timing, dt);
+    if (g_step_on) noteSendDt(g_step.base, dt);
   }
   g_last_send_us = now_us;
+  g_last_seq = seq;
   g_timing.sends++;
+  if (g_step_on) g_step.base.sends++;
+}
+
+// Called under g_stats_mux for each ack that matches a send.
+void timingNoteRtt(uint32_t sent_us, uint32_t rtt_us) {
+  noteRtt(g_timing, rtt_us);
+  if (!g_step_on || (int32_t)(sent_us - g_step_start_us) < 0) return;
+  noteRtt(g_step.base, rtt_us);
+  size_t bin = 0;
+  while (bin + 1 < kMmiRttBins && rtt_us >= kMmiRttBinMs[bin] * 1000UL) bin++;
+  g_step.rttHist[bin]++;
+  if (g_step.tsfValid) {
+    const int64_t sent64 = esp_timer_get_time() - rtt_us;
+    const uint32_t phase = (uint32_t)((uint64_t)(sent64 + g_tsf_offset_us) % kBeaconPeriodUs);
+    const size_t b = phase * kMmiBeaconBins / kBeaconPeriodUs;
+    g_step.beaconN[b]++;
+    g_step.beaconRttSumUs[b] += rtt_us;
+  }
 }
 uint16_t g_sent_seq[kRing];
 
@@ -259,6 +302,9 @@ size_t buildDatagram(uint8_t* buf, uint16_t seq, uint32_t sent) {
   len = addValue(buf, len, count, CH_PRESET, presetsActiveId());
   len = addValue(buf, len, count, CH_MANUAL_LOCK,
                  state.mode == MODE_MANUAL ? (float)manualLockPct : 255.0f);
+  if (radioTestStep() != 0) {
+    len = addValue(buf, len, count, CH_RADIO_TEST, (float)radioTestStep());
+  }
   len = addUptime(buf, len, count);
   if (slow || test) {
     len = addValue(buf, len, count, CH_RSSI, (float)WiFi.RSSI());
@@ -431,10 +477,7 @@ void readIncoming(IPAddress gateway) {
     portENTER_CRITICAL(&g_stats_mux);
     if (g_sent_seq[slot] == seq) {
       const uint32_t rtt_us = (uint32_t)esp_timer_get_time() - g_sent_us[slot];
-      if (g_timing.rttN == 0 || rtt_us < g_timing.rttMinUs) g_timing.rttMinUs = rtt_us;
-      if (rtt_us > g_timing.rttMaxUs) g_timing.rttMaxUs = rtt_us;
-      g_timing.rttSumUs += rtt_us;
-      g_timing.rttN++;
+      timingNoteRtt(g_sent_us[slot], rtt_us);
       const uint32_t rtt = now - g_sent_ms[slot];
       g_stats.rttLastMs = rtt;
       if (rtt > g_stats.rttMaxMs) {
@@ -810,6 +853,28 @@ void mmiLinkTimingTake(MmiTiming& out) {
   g_timing = {};
   portEXIT_CRITICAL(&g_stats_mux);
 }
+
+void mmiLinkStepTimingStart() {
+  // TSF is 0 while not joined or before the first beacon.
+  const int64_t tsf = WiFi.status() == WL_CONNECTED ? esp_wifi_get_tsf_time(WIFI_IF_STA) : 0;
+  const int64_t now = esp_timer_get_time();
+  portENTER_CRITICAL(&g_stats_mux);
+  g_step = {};
+  g_step.tsfValid = tsf > 0;
+  g_tsf_offset_us = tsf - now;
+  g_step_start_us = (uint32_t)now;
+  g_step_on = true;
+  portEXIT_CRITICAL(&g_stats_mux);
+}
+
+void mmiLinkStepTimingTake(MmiStepTiming& out) {
+  portENTER_CRITICAL(&g_stats_mux);
+  g_step_on = false;
+  out = g_step;
+  portEXIT_CRITICAL(&g_stats_mux);
+}
+
+uint16_t mmiLinkLastSeq() { return g_last_seq; }
 
 void mmiLinkSetFastHz(uint8_t hz) {
   g_fast_hz = (hz == 50 || hz == 100) ? hz : 0;

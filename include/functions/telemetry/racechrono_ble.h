@@ -10,6 +10,19 @@ void racechronoBleInit();
 bool racechronoBleBacklog();
 // BLE centrals connected now (app, RaceChrono). Diagnostics only.
 int racechronoBleConnections();
+// Connection interval of the first central in ms, 0 if none.
+float racechronoBleConnIntervalMs();
+
+// Radio test only (functions/diag/radio_test.h); not stored. All but Normal
+// drop the connected centrals and accept none. The adverts are then
+// non-connectable, so the app cannot keep reconnecting during a step.
+enum class BleRadioMode : uint8_t {
+  Normal = 0,     // connectable adverts every 100-200 ms, none while connected
+  AdvertiseOnly,  // same interval, nobody connected
+  AdvertiseSlow,  // one advert a second, nobody connected
+  Silent,         // no adverts, no connections; the controller stays up
+};
+bool racechronoBleSetRadioMode(BleRadioMode mode);
 
 // Offers an unmodified chassis CAN frame to the RaceChrono filter. This call is
 // non-blocking and performs no BLE work on the CAN task/core.

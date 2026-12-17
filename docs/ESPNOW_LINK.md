@@ -32,7 +32,8 @@ BLE and the MMI link, and forwards its decoded values over ESP-NOW.
 - `OH_ENABLE_RC_BLE` (default 1): 0 removes the RaceChrono DIY service
   (0x1FF8) and its telemetry task. Flip it once the powertrain board forwards
   to RaceChrono. The app API and advertising stay.
-- `OH_ENABLE_ESPNOW` (default 1).
+- `OH_ENABLE_ESPNOW` (default 1): the state at boot. With 0, only the parked
+  radio test ([RADIO_TEST.md](RADIO_TEST.md), step A5) turns it on.
 
 The board now advertises the API service UUID
 (4f480001-0000-4c44-8000-4f70656e4844), with the name in the scan response.

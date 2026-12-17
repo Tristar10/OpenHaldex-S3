@@ -114,6 +114,7 @@ u16, received u32, lost u32, head-unit uptime ms u32.
 | 31 | gear selector: 5 P, 6 R, 7 N, 8 D, 9 S (only while GETRIEBE_11 is fresh) | `received_gear_selector` |
 | 40-43 | wheel speed FL, FR, RL, RR km/h (every other full frame; since v1.1.58) | `received_wheel_speed_centi` / 100 |
 | 44 | flags: bit0 ABS, bit1 ESP, bit2 EDS active, bit3 reverse (every other full frame; since v1.1.58) | |
+| 45 | parked radio test step, 1-6 = A1-A6, 7 = hold; only while it runs ([RADIO_TEST.md](RADIO_TEST.md)) | `radioTestStep()` |
 | 60 | OpenHaldex uptime s | |
 | 61 | STA RSSI dBm | |
 | 62 | datagrams sent | |

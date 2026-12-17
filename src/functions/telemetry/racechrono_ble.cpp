@@ -42,6 +42,8 @@ constexpr uint16_t kDefaultTelemetryIntervalMs = 50;
 constexpr uint8_t kFilterCapacity = 32;
 constexpr uint8_t kQueueDepth = 48;
 constexpr uint32_t kBleBootGuardMagic = 0x5243424BUL; // "RCBK"; bump when the guarded startup sequence changes.
+constexpr uint16_t kAdvIntervalMin = 160;  // x 0.625 ms
+constexpr uint16_t kAdvIntervalMax = 320;
 constexpr uint32_t kBleStartupDelayMs = 2500;
 
 enum class BleBootPhase : uint8_t {
@@ -312,16 +314,29 @@ void subscriberChanged(uint16_t conn, bool subscribed) {
   }
 }
 
+volatile BleRadioMode g_radio_mode = BleRadioMode::Normal;
+
+bool startAdvertisingForMode() {
+  if (g_radio_mode == BleRadioMode::Silent) {
+    return true;
+  }
+  return NimBLEDevice::startAdvertising();
+}
+
 class ServerCallbacks final : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* server, NimBLEConnInfo& conn_info) override {
     LOG_INFO("racechrono", "BLE central connected handle=%u peers=%u", (unsigned)conn_info.getConnHandle(),
              (unsigned)server->getConnectedCount());
+    if (g_radio_mode != BleRadioMode::Normal) {  // was already connecting when the test step began
+      server->disconnect(conn_info.getConnHandle());
+      return;
+    }
     server->setDataLen(conn_info.getConnHandle(), 251);
 #if OH_ENABLE_RC_BLE
     // 15 ms interval (the fastest iOS accepts) for RaceChrono telemetry, and
     // keep advertising so a second central (RaceChrono + the app) can join.
     server->updateConnParams(conn_info.getConnHandle(), 12, 12, 0, 400);
-    NimBLEDevice::startAdvertising();
+    startAdvertisingForMode();
 #else
     // Only the app connects (5 Hz status): 30-50 ms interval and no
     // advertising while connected. Bluetooth and Wi-Fi share one radio, and
@@ -335,7 +350,7 @@ class ServerCallbacks final : public NimBLEServerCallbacks {
     subscriberChanged(conn_info.getConnHandle(), false);
     bleApiOnDisconnect(conn_info.getConnHandle());
     LOG_INFO("racechrono", "BLE central disconnected reason=%d", reason);
-    NimBLEDevice::startAdvertising();
+    startAdvertisingForMode();
   }
 };
 
@@ -496,8 +511,8 @@ bool initializeBleServer() {
   advertising->enableScanResponse(true);
   // 100-200 ms between adverts (units of 0.625 ms): the app still finds the
   // board within a second, and the radio is left to Wi-Fi the rest of the time.
-  advertising->setMinInterval(160);
-  advertising->setMaxInterval(320);
+  advertising->setMinInterval(kAdvIntervalMin);
+  advertising->setMaxInterval(kAdvIntervalMax);
   if (!advertising->setAdvertisementData(adv) || !advertising->setScanResponseData(scan)) {
     LOG_ERROR("racechrono", "Unable to set BLE advertising data");
     return false;
@@ -581,6 +596,38 @@ bool racechronoBleBacklog() {
 int racechronoBleConnections() {
   NimBLEServer* server = NimBLEDevice::getServer();
   return server ? (int)server->getConnectedCount() : 0;
+}
+
+float racechronoBleConnIntervalMs() {
+  NimBLEServer* server = NimBLEDevice::getServer();
+  if (!server || server->getConnectedCount() == 0) {
+    return 0.0f;
+  }
+  return server->getPeerInfo((uint8_t)0).getConnInterval() * 1.25f;
+}
+
+bool racechronoBleSetRadioMode(BleRadioMode mode) {
+  if (mode == g_radio_mode) {
+    return true;
+  }
+  NimBLEServer* server = NimBLEDevice::getServer();
+  NimBLEAdvertising* advertising = NimBLEDevice::getAdvertising();
+  if (!server || !advertising || g_ble_boot_guard.phase != BleBootPhase::Running) {
+    return false;  // BLE skipped or failed this boot
+  }
+  g_radio_mode = mode;
+  bool ok = NimBLEDevice::stopAdvertising();
+  const bool normal = mode == BleRadioMode::Normal;
+  const bool slow = mode == BleRadioMode::AdvertiseSlow;
+  advertising->setConnectableMode(normal ? BLE_GAP_CONN_MODE_UND : BLE_GAP_CONN_MODE_NON);
+  advertising->setMinInterval(slow ? 1600 : kAdvIntervalMin);
+  advertising->setMaxInterval(slow ? 1600 : kAdvIntervalMax);
+  if (!normal) {
+    for (const uint16_t handle : server->getPeerDevices()) {
+      server->disconnect(handle);
+    }
+  }
+  return startAdvertisingForMode() && ok;
 }
 
 void racechronoBuildDecoded(uint32_t pids[4], uint8_t data[4][8]) {

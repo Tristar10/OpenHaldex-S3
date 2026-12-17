@@ -13,3 +13,6 @@ tools/web-installer/build/
 
 # RaceChrono session exports (contain GPS tracks)
 *.vbo
+
+# Parked radio test logs
+radio_test_*.log

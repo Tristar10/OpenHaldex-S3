@@ -61,6 +61,22 @@ struct MmiTiming {
 };
 void mmiLinkTimingTake(MmiTiming& out);
 
+// Same, for one step of the parked radio test, plus a round-trip histogram
+// and the round trip by send time within the hotspot's beacon period.
+constexpr uint16_t kMmiRttBinMs[] = {15, 20, 30, 40, 50, 60, 80, 120, 250, 1000};  // upper edges
+constexpr size_t kMmiRttBins = sizeof(kMmiRttBinMs) / sizeof(kMmiRttBinMs[0]) + 1;  // last = above
+constexpr size_t kMmiBeaconBins = 8;  // 12.8 ms each
+struct MmiStepTiming {
+  MmiTiming base;
+  uint32_t rttHist[kMmiRttBins];
+  bool tsfValid;
+  uint32_t beaconN[kMmiBeaconBins];
+  uint32_t beaconRttSumUs[kMmiBeaconBins];
+};
+void mmiLinkStepTimingStart();
+void mmiLinkStepTimingTake(MmiStepTiming& out);  // and stop
+uint16_t mmiLinkLastSeq();  // seq of the last TTG1 sent
+
 // Latest head-unit stats JSON (tt-zoom "TTS1" reply), copied into `out`
 // (NUL-terminated). Returns its length, 0 if none yet or it doesn't fit.
 // Calling it also asks the link to query the head unit (1 Hz for 10 s).

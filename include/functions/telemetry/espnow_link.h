@@ -23,6 +23,9 @@ void espnowLinkTick();  // from loop()
 void espnowLinkPause();
 bool espnowLinkIsStopped();
 void espnowLinkResume();
+// On/off at run time. Starts as OH_ENABLE_ESPNOW says (0 since v1.1.58); only
+// the parked radio test turns it on.
+void espnowLinkSetEnabled(bool on);
 
 struct EspnowLinkStats {
   bool ready;          // esp_now initialised
