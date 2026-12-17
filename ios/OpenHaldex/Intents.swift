@@ -9,7 +9,7 @@ enum IntentError: LocalizedError {
     case notConnected
     var errorDescription: String? {
         switch self {
-        case .notConnected: "OpenHaldex isn't connected. Is the car on and the board in range?"
+        case .notConnected: "OpenHaldex isn't connected. While you drive, it connects after about 20 seconds stopped."
         }
     }
 }

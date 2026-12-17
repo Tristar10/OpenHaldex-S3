@@ -24,6 +24,9 @@ final class BLEApi: NSObject, ObservableObject {
 
     @Published private(set) var state: LinkState = .bluetoothOff
     @Published private(set) var deviceName: String = ""
+    /// The board closed the link itself: firmware v1.1.61+ keeps Bluetooth
+    /// silent while driving, so it is back once the car stops.
+    @Published private(set) var silentWhileDriving = false
     /// Compact 5 Hz status pushed by the controller (see LiveStatus).
     @Published private(set) var live: LiveStatus?
 
@@ -89,7 +92,7 @@ final class BLEApi: NSObject, ObservableObject {
         defer { release() }
 
         guard state == .ready, let p = peripheral, let rx else {
-            throw ApiError(message: "Not connected")
+            throw ApiError(message: silentWhileDriving ? "Connects after 20 s stopped" : "Not connected")
         }
 
         var target = path
@@ -218,11 +221,14 @@ extension BLEApi: CBCentralManagerDelegate {
 
     nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
                                     error: Error?) {
+        // A restart or lost range shows up as a timeout instead.
+        let byBoard = (error as? CBError)?.code == .peripheralDisconnected
         Task { @MainActor in
             self.peripheral = nil
             self.rx = nil
             self.live = nil
-            self.failAll("Disconnected")
+            self.silentWhileDriving = byBoard
+            self.failAll(byBoard ? "Connects after 20 s stopped" : "Disconnected")
             self.startScan()
         }
     }
@@ -259,6 +265,7 @@ extension BLEApi: CBPeripheralDelegate {
         Task { @MainActor in
             if characteristic.uuid == Self.txChar, characteristic.isNotifying, self.rx != nil {
                 self.state = .ready
+                self.silentWhileDriving = false
             }
         }
     }

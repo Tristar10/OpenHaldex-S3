@@ -40,7 +40,7 @@ struct ConnectionBadge: View {
         switch api.state {
         case .bluetoothOff: return "Bluetooth off"
         case .unauthorized: return "Bluetooth not allowed"
-        case .scanning: return "Searching…"
+        case .scanning: return api.silentWhileDriving ? "Connects after 20 s stopped" : "Searching…"
         case .connecting: return "Connecting…"
         case .ready: return api.deviceName
         }
