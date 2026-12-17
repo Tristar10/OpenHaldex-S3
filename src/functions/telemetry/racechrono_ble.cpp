@@ -443,11 +443,14 @@ bool initializeBleServer() {
     LOG_ERROR("racechrono", "NimBLE initialization failed");
     return false;
   }
-  // Throughput: large MTU, 2M PHY preferred (falls back to 1M on older
-  // phones). Data length extension is requested per connection in onConnect.
+  // Large MTU; data length extension is requested per connection in onConnect.
   NimBLEDevice::setMTU(517);
-  NimBLEDevice::setDefaultPhy(BLE_GAP_LE_PHY_2M_MASK | BLE_GAP_LE_PHY_1M_MASK,
-                              BLE_GAP_LE_PHY_2M_MASK | BLE_GAP_LE_PHY_1M_MASK);
+  // 1M PHY only. An iPhone switching the link to 2M was followed by an
+  // interrupt watchdog reset on TT-Engine (same NimBLE, same chip): trace
+  // ended in the BT controller on CPU0 ~0.6 s after the 2M PHY update. The
+  // 3 Dec reset here "as the app connected" fits the same cause. The app
+  // needs a few hundred bytes/s, so 1M costs nothing that matters.
+  NimBLEDevice::setDefaultPhy(BLE_GAP_LE_PHY_1M_MASK, BLE_GAP_LE_PHY_1M_MASK);
   // Bond with "Just Works" (no PIN). Only the app's API characteristics require
   // encryption; RaceChrono's DIY service stays open as its protocol expects.
   NimBLEDevice::setSecurityAuth(true, false, true);

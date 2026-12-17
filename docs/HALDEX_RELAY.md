@@ -149,3 +149,10 @@ driving for a while to compare.
 
 Afterwards, before switching off: the app's Engine, "ECU over OBD" page (answers/s by
 Bluetooth use) and TT-Engine status (`lost`, `wakeRequests`, `wakeAcked`).
+
+### Decision 2026-12-17: Bluetooth on the 1M PHY only (v1.1.66)
+
+- **Cause found on TT-Engine:** its step log showed the iPhone switching the link to the 2M PHY, then about 0.6 s later an interrupt watchdog reset on CPU0 with the BT controller task running. The panic handler froze while writing the core dump, which is why both boards' dumps stayed empty.
+- **Why it applies here:** OpenHaldex uses the same chip, framework and NimBLE version, and asked for 2M explicitly. Its 3 December interrupt-watchdog reset happened as the app connected.
+- **Decision:** allow 1M only (`setDefaultPhy(1M, 1M)` in `racechrono_ble.cpp`). The app needs a few hundred bytes/s, and RaceChrono now reads TT-Engine, so the slower PHY costs nothing that matters. Built before TT-Engine's phone test finished, so it can be flashed at the next park; the 2M preference was only for throughput we no longer use.
+- **Check:** at least 10 direct app connections while parked with no reset (boot history), then a drive.
