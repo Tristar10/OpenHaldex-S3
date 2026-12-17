@@ -8,7 +8,7 @@ Plan agreed with the user on 2026-12-16. Status is at the end of this file.
     OpenHaldex <--ESP-NOW OHC1-- TT-Engine <--Bluetooth-- app: "I need OpenHaldex"
     OpenHaldex <------------ Bluetooth, only while asked ------------> app
 
-1. OpenHaldex's Bluetooth is silent while driving, because any Bluetooth
+1. OpenHaldex's Bluetooth is silent while the engine runs (v1.1.63), because any Bluetooth
    activity on that chip bunches the cockpit frames (RADIO_TEST.md).
 2. The phone talks to TT-Engine only. Haldex live values reach RaceChrono and
    the app through it.
@@ -70,7 +70,7 @@ switch its Bluetooth on for a while; it cannot change a Haldex setting.
   while open and the phone is unlocked. Home does not: it shows relayed values,
   and a tap on a mode or preset wakes OpenHaldex, sends it, and lets go.
 - Fallback without TT-Engine: OpenHaldex turns Bluetooth on by itself after 20 s
-  standing at idle, as in v1.1.61.
+  standing with the engine off (until v1.1.62: at idle).
 
 ## Decisions and reasons
 
@@ -87,6 +87,8 @@ switch its Bluetooth on for a while; it cannot change a Haldex setting.
 | Edit presets from the app's saved list? | No, only apply them | Saving an old list could overwrite newer presets on the board. |
 | Who decides when to install? | Claude, as soon as the board and phone are plugged in and the car is parked | The user said on 2026-12-16 to decide and document instead of asking. Parked is checked first because flashing stops Haldex control for a moment. |
 | Flash everything or only the firmware? | Only the firmware (`flash.py --firmware-only`) | Done 2026-12-17 11:10, engine off. The stored files had not changed since v1.1.60, so this kept the maps and logs. The flasher now follows a board by its serial number because both boards were plugged in. |
+| Silent only on the move, or whenever the engine runs? | Whenever it runs (v1.1.63) | Drive of 2026-12-17: OpenHaldex's radio jammed three times (one 37 s cockpit outage), each time with Bluetooth on next to ESP-NOW and the cockpit link, none in about 9 min with it silent. Too few to prove the cause, but parked silence costs nothing because the app can wake Bluetooth through TT-Engine. |
+| How long to wait after a jam before restarting the radio? | 8 s instead of 30 s (v1.1.63) | Rejoining did not cure the jam that was seen through to the end; the restart did within about 2 s. Each jam costs about 9 KB of internal RAM for good (36, 27, 17 KB), still unsolved. |
 | Encrypt OHC1? | No | The worst a stranger in radio range can do is keep Bluetooth on. Settings still need the paired link. |
 
 ## Known limits
@@ -108,6 +110,13 @@ Nothing of this has run on the boards or in the car yet.
 Install all three together. Any mix still works, without the new parts: an
 old TT-Engine ignores the extra entries, and an old app ignores the longer
 live packet.
+
+## Car test results (2026-12-17, v1.1.62 and TT-Engine v0.1.32)
+
+- Works: silent on the move every time, round trip about 28 -> 11 ms; OHC1
+  accepted in about 80 ms; no effect on ECU polling seen.
+- ESP-NOW loss about 5 % outside the outage.
+- Not tested: changing settings on the move; RaceChrono never connected.
 
 ## Car test
 

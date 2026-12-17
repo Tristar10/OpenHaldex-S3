@@ -18,7 +18,11 @@ namespace {
 constexpr uint32_t kCheckMs = 200;
 constexpr uint16_t kMovingKmh = 5;
 constexpr uint16_t kStandingKmh = 1;
-constexpr uint16_t kIdleRpm = 1300;      // above: revving or staging, keep the rpm smooth
+// Silent whenever the engine runs, not only on the move: all three radio
+// stalls of the 2026-12-17 drive came with Bluetooth on next to ESP-NOW and
+// the cockpit link. The app wakes Bluetooth through TT-Engine; without it,
+// switch the engine off.
+constexpr uint16_t kEngineRpm = 400;
 constexpr uint32_t kMovingMs = 3000;     // this long before switching
 constexpr uint32_t kStandingMs = 20000;
 constexpr uint32_t kLinkDownMs = 30000;  // cockpit link down this long -> Bluetooth on
@@ -57,10 +61,11 @@ void bleDriveTick() {
 
   const bool can_ok = lastCANChassisTick != 0 && (int32_t)(now - (uint32_t)lastCANChassisTick) < (int32_t)kCanStaleMs;
   const uint16_t kmh = can_ok ? received_vehicle_speed : 0;
+  const bool engine = can_ok && received_vehicle_rpm >= kEngineRpm;
   // 0 = not in that state; | 1 keeps a real time stamp from being 0.
-  if (kmh < kMovingKmh) moving_since = 0;
+  if (kmh < kMovingKmh && !engine) moving_since = 0;
   else if (moving_since == 0) moving_since = now | 1;
-  if (kmh > kStandingKmh || (can_ok && received_vehicle_rpm >= kIdleRpm)) standing_since = 0;
+  if (kmh > kStandingKmh || engine) standing_since = 0;
   else if (standing_since == 0) standing_since = now | 1;
 
   MmiLinkStats mm;

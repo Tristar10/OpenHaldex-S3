@@ -553,7 +553,7 @@ static void wifiTxStallCheck() {
 }
 
 static constexpr uint32_t kRadioRestartAfterMs = 60000;
-static constexpr uint32_t kRadioRestartAfterStallMs = 30000;  // a stall rejoin that never got back on
+static constexpr uint32_t kRadioRestartAfterStallMs = 8000;  // a stall rejoin never got back on by itself (2026-12-17: 37 s out)
 static constexpr uint32_t kRadioRestartAgainMs = 300000;      // further restarts in the same outage
 
 static void wifiStaMaintainTask(void* arg) {

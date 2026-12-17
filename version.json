@@ -1,6 +1,6 @@
 {
-  "version": "v1.1.62",
-  "notes": "OpenHaldex-S3 v1.1.62 (one-board-ble): link to TT-Engine (ESP-NOW) back on, with a switch in the app; live Haldex values go to the app through TT-Engine, which can wake Bluetooth while driving; cockpit sender slows to 4/s while the head unit does not answer; Wi-Fi stalls recover by rejoining, radio restart only as last resort; low-RAM board restart removed; cockpit link back ~2 s sooner after a reconnect; Wi-Fi drop reason logged; wheel speeds and ABS/ESP/EDS/reverse flags on cockpit channels 40-44; parked radio test over USB serial (TEST RUN / HOLD / STOP); Bluetooth silent while driving so cockpit frames arrive evenly; debug logging no longer forces Stock at boot",
+  "version": "v1.1.63",
+  "notes": "OpenHaldex-S3 v1.1.63 (one-board-ble): Bluetooth silent whenever the engine runs (the app wakes it through TT-Engine); radio restarted 8 s after a failed stall rejoin instead of 30 s; link to TT-Engine (ESP-NOW) back on, with a switch in the app; live Haldex values go to the app through TT-Engine, which can wake Bluetooth while driving; cockpit sender slows to 4/s while the head unit does not answer; Wi-Fi stalls recover by rejoining, radio restart only as last resort; low-RAM board restart removed; cockpit link back ~2 s sooner after a reconnect; Wi-Fi drop reason logged; wheel speeds and ABS/ESP/EDS/reverse flags on cockpit channels 40-44; parked radio test over USB serial (TEST RUN / HOLD / STOP); Bluetooth silent while driving so cockpit frames arrive evenly; debug logging no longer forces Stock at boot",
   "firmware": "firmware.bin",
   "filesystem": "littlefs.bin"
 }
