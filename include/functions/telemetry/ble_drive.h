@@ -10,7 +10,12 @@
 //           traffic lights or while staging a launch), no chassis CAN, or the
 //           cockpit link (acks from the head unit) down for 30 s, long enough
 //           to leave a Wi-Fi stall alone
+// The app can ask for Bluetooth while driving, through TT-Engine and ESP-NOW
+// (docs/HALDEX_RELAY.md): it stays on for the length of that lease.
 // In between the state is kept. Mode, lock and presets still work from the
 // cockpit. OH_BLE_SILENT_DRIVING=0 turns the rule off.
 void bleDriveTick();  // from loop()
 bool bleDriveSilent();
+// From loop(). 0 ends the lease; capped at 30 s.
+void bleDriveLease(uint8_t seconds);
+uint8_t bleDriveLeaseLeft();  // seconds, rounded up

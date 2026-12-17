@@ -157,6 +157,7 @@ void enterStep(uint8_t step, uint32_t now) {
 void finish(const char* why) {
   if (g_measuring) endMeasure();
   apply(BleRadioMode::Normal, false);
+  espnowLinkApplyStored();
   g_step = 0;
   Serial.printf("[TEST] DONE (%s), back to normal at seq=%u ms=%lu\n", why, (unsigned)mmiLinkLastSeq(),
                 (unsigned long)millis());

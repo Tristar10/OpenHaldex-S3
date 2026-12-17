@@ -22,16 +22,34 @@ constexpr uint16_t kIdleRpm = 1300;      // above: revving or staging, keep the 
 constexpr uint32_t kMovingMs = 3000;     // this long before switching
 constexpr uint32_t kStandingMs = 20000;
 constexpr uint32_t kLinkDownMs = 30000;  // cockpit link down this long -> Bluetooth on
+constexpr uint8_t kLeaseMaxS = 30;
 constexpr uint32_t kCanStaleMs = 2000;   // no chassis frames: the speed is worthless
 
 bool g_silent = false;
+uint32_t g_lease_ms = 0;  // when it was granted
+uint32_t g_lease_len_ms = 0;  // 0 = no lease
 
 }  // namespace
 
 bool bleDriveSilent() { return g_silent; }
 
+uint8_t bleDriveLeaseLeft() {
+  const uint32_t age = millis() - g_lease_ms;
+  return age >= g_lease_len_ms ? 0 : (uint8_t)((g_lease_len_ms - age + 999) / 1000);
+}
+
+void bleDriveLease(uint8_t seconds) {
+  const bool running = bleDriveLeaseLeft() != 0;
+  if (running != (seconds != 0)) {  // not the renewals every 5 s
+    LOG_INFO("bledrive", "Bluetooth %s by the app", seconds ? "asked for" : "released");
+  }
+  g_lease_ms = millis();
+  g_lease_len_ms = min(seconds, kLeaseMaxS) * 1000UL;
+}
+
 void bleDriveTick() {
 #if OH_BLE_SILENT_DRIVING
+  if (g_lease_len_ms != 0 && bleDriveLeaseLeft() == 0) g_lease_len_ms = 0;  // never comes back on clock rollover
   static uint32_t last_ms = 0, moving_since = 0, standing_since = 0, link_seen = 0;
   const uint32_t now = millis();
   if (now - last_ms < kCheckMs) return;
@@ -59,7 +77,7 @@ void bleDriveTick() {
   const bool standing = standing_since != 0 && (int32_t)(now - standing_since) >= (int32_t)kStandingMs;
   const bool link_gone = now - link_seen >= kLinkDownMs;
   bool want = g_silent;
-  if (standing || link_gone) want = false;
+  if (standing || link_gone || g_lease_len_ms != 0) want = false;
   else if (moving && mm.linked) want = true;
   if (want == g_silent) return;
 
@@ -71,7 +89,7 @@ void bleDriveTick() {
   }
   retry_ms = 0;
   g_silent = want;
-  LOG_INFO("bledrive", "Bluetooth %s: %u km/h, cockpit link %s", want ? "silent" : "on", (unsigned)kmh,
-           mm.linked ? "up" : "down");
+  LOG_INFO("bledrive", "Bluetooth %s: %u km/h, cockpit link %s, lease %u s", want ? "silent" : "on", (unsigned)kmh,
+           mm.linked ? "up" : "down", (unsigned)bleDriveLeaseLeft());
 #endif
 }

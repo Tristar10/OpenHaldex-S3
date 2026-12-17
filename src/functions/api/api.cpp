@@ -9,6 +9,7 @@
 #include "functions/config/config.h"
 #include "functions/core/state.h"
 #include "functions/telemetry/mmi_link.h"
+#include "functions/telemetry/ble_drive.h"
 #include "functions/telemetry/espnow_link.h"
 #include "functions/presets/presets.h"
 #include "functions/config/pins.h"
@@ -1779,6 +1780,7 @@ static void handleWifiGet(ApiReq* request) {
   doc["staEnabled"] = storageGetWifiStaEnabled();
   doc["mmiTarget"] = storageGetMmiTarget();
   doc["mmiFastHz"] = mmiLinkGetFastHz();
+  doc["espnow"] = espnowLinkEnabled();
   doc["apPasswordSet"] = storageGetWifiApPassword(ap_pass) && ap_pass.length() >= 8 && ap_pass.length() <= 63;
   sendJson(request, 200, doc);
 }
@@ -1846,6 +1848,12 @@ static void handleWifiPost(ApiReq* request, const String& body) {
     storageSetMmiFastHz((uint8_t)hz);
   }
 
+  if (doc["espnow"].is<bool>()) {
+    const bool on = doc["espnow"];
+    storageSetEspnowEnabled(on);
+    espnowLinkApplyStored();
+  }
+
   if (doc.containsKey("staEnabled")) {
     bool enabled = (bool)doc["staEnabled"];
     storageSetWifiStaEnabled(enabled);
@@ -1899,6 +1907,10 @@ static void handleNetworkGet(ApiReq* request) {
   e["failed"] = en.failed;
   e["lastError"] = en.lastError;
   e["restarts"] = en.restarts;
+  e["enabled"] = espnowLinkEnabled();
+  e["requests"] = en.requests;
+  e["leaseS"] = bleDriveLeaseLeft();
+  e["bleSilent"] = bleDriveSilent();
   doc["staChannelSaved"] = storageGetWifiStaChannel();
   // What broke the cockpit link, and when (seconds ago; absent = never).
   {

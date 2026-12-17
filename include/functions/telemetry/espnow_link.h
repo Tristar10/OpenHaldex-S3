@@ -2,16 +2,18 @@
 
 #include <stdint.h>
 
-// One-way ESP-NOW broadcast of the decoded telemetry (RaceChrono pseudo-PIDs
+// ESP-NOW broadcast of the decoded telemetry (RaceChrono pseudo-PIDs
 // 0xFFFF0001-0004) to the powertrain logger board, which merges them with its
-// own engine values and is the RaceChrono device. Never receives anything.
+// own engine values and is the RaceChrono device. Every 5th packet also carries
+// the app's live status. Receives one thing: "OHC1", a request to keep Bluetooth
+// on for a while (docs/HALDEX_RELAY.md). It cannot change a Haldex setting.
 //
 // Packet "OHT1", little-endian header:
 //   0 char[4] "OHT1"   4 u8 version (1)   5 u8 entry count N (<= 8)
 //   6 u16 seq          8 u32 sender uptime ms
 //   12 + 13*i: u32 PID (LE), u8 length, u8 data[8] (RaceChrono payload bytes)
 // Broadcast to FF:FF:FF:FF:FF:FF on the current Wi-Fi channel (the MMI
-// hotspot's while joined) at 50 Hz. Needs the Wi-Fi radio on (a hotspot
+// hotspot's while joined) at 25 Hz. Needs the Wi-Fi radio on (a hotspot
 // configured); starts itself once it is. While the hotspot is away, reconnect
 // attempts probe only its last channel (saved in NVS), so OHT1 keeps going out
 // there (channel 1 until a channel has been saved); a full scan runs about
@@ -23,9 +25,12 @@ void espnowLinkTick();  // from loop()
 void espnowLinkPause();
 bool espnowLinkIsStopped();
 void espnowLinkResume();
-// On/off at run time. Starts as OH_ENABLE_ESPNOW says (0 since v1.1.58); only
-// the parked radio test turns it on.
+// On/off at run time, not stored (parked radio test). espnowLinkApplyStored()
+// goes back to the app's switch, OH_ENABLE_ESPNOW if it was never touched; call
+// it once at boot after the storage is up.
 void espnowLinkSetEnabled(bool on);
+void espnowLinkApplyStored();
+bool espnowLinkEnabled();
 
 struct EspnowLinkStats {
   bool ready;          // esp_now initialised
@@ -34,5 +39,6 @@ struct EspnowLinkStats {
   uint32_t failed;     // esp_now_send refused
   int32_t lastError;   // last esp_err_t from esp_now_send (0 = none)
   uint32_t restarts;   // re-inits after repeated send errors
+  uint32_t requests;   // OHC1 Bluetooth requests accepted
 };
 void espnowLinkGetStats(EspnowLinkStats& out);

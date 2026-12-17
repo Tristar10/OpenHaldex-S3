@@ -1046,3 +1046,10 @@ void storageSetMmiFastHz(uint8_t hz) {
   pref.putUChar("mmiFastHz", hz);
   LOG_INFO("storage", "MMI fast frame %u Hz", (unsigned)hz);
 }
+
+bool storageGetEspnowEnabled(bool fallback) { return pref.getBool("espnowOn", fallback); }
+
+void storageSetEspnowEnabled(bool on) {
+  pref.putBool("espnowOn", on);
+  LOG_INFO("storage", "TT-Engine link (ESP-NOW) %s", on ? "on" : "off");
+}

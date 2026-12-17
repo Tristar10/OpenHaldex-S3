@@ -674,6 +674,7 @@ void setup() {
   racechronoWifiInit();
 #endif
   mmiLinkInit();
+  espnowLinkApplyStored();
 
   xTaskCreatePinnedToCore(wifiStaMaintainTask, "wifiStaMaintain", 4096, nullptr, 1, nullptr, OH_APP_TASK_CORE);
 #if OH_ENABLE_WEB

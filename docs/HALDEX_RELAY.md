@@ -1,0 +1,98 @@
+# One phone connection: OpenHaldex through TT-Engine
+
+Plan agreed with the user on 2026-12-16. Status is at the end of this file.
+
+## Goal
+
+    OpenHaldex --ESP-NOW OHT1--> TT-Engine --Bluetooth--> RaceChrono and the app
+    OpenHaldex <--ESP-NOW OHC1-- TT-Engine <--Bluetooth-- app: "I need OpenHaldex"
+    OpenHaldex <------------ Bluetooth, only while asked ------------> app
+
+1. OpenHaldex's Bluetooth is silent while driving, because any Bluetooth
+   activity on that chip bunches the cockpit frames (RADIO_TEST.md).
+2. The phone talks to TT-Engine only. Haldex live values reach RaceChrono and
+   the app through it.
+3. Changing something on OpenHaldex works at any time, also while driving: the
+   app asks TT-Engine, TT-Engine wakes OpenHaldex's Bluetooth, the app connects
+   to it directly, and it goes silent again afterwards.
+4. TT-Engine's ECU polling and its cockpit channels and rates do not change.
+
+## OHT1 addition (OpenHaldex to TT-Engine)
+
+ESPNOW_LINK.md describes the packet. Every 5th packet (5 Hz) has 8 entries
+instead of 4. The four extra entries have PIDs 0xFFFF0081-0084 and carry one
+32-byte block, 8 bytes each, always together in one packet. Receivers before
+TT-Engine v0.1.32 ignore unknown PIDs. They are never sent to RaceChrono.
+
+| Block byte | Value |
+| --- | --- |
+| 0-26 | the app's live status v1, as characteristic 4f480004 (`ble_api.cpp`) |
+| 27 | bit 0 OpenHaldex Bluetooth on, bit 1 wake lease running, bit 2 an app is connected directly |
+| 28 | lease seconds left |
+| 29 | id of the last accepted OHC1 request (0 = none since boot) |
+| 30-31 | 0 |
+
+## OHC1 (TT-Engine to OpenHaldex)
+
+12 bytes, unicast to the MAC the last OHT1 came from (unicast is acknowledged
+and repeated by the radio; a broadcast is not), on the current channel.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 4 | `OHC1` |
+| 4 | 1 | version (1) |
+| 5 | 1 | command: 1 = Bluetooth lease |
+| 6 | 1 | request id, 1-255, random at boot, +1 per app request, skips 0 |
+| 7 | 1 | lease seconds, 0 = end now, OpenHaldex caps it at 30 |
+| 8 | 4 | 0 |
+
+TT-Engine always sends at least once, at once, and repeats every 250 ms until
+block byte 29 equals the id, for 3 s at most. The same id again within 3.5 s is
+taken as a repeat and does not restart the lease. OpenHaldex accepts nothing else over ESP-NOW. OHC1 can only
+switch its Bluetooth on for a while; it cannot change a Haldex setting.
+
+## TT-Engine app API
+
+- `POST /api/haldex/bluetooth` body `{"seconds":20}` (0 ends the lease). Answers
+  at once: `{"ok":true,"id":7}`, or 503 `{"error":"OpenHaldex not heard"}` if no
+  OHT1 arrived for 3 s.
+- Live characteristic 4f480104: 64 bytes instead of 31, still layout 1, still one
+  notification at 10 Hz. Bytes 0-30 unchanged. Byte 31 = age of the block in 20 ms
+  steps (254 = 5.08 s or more, 255 = none since boot). Bytes 32-63 = the block.
+- `openhaldex` in `/api/status` adds `relayAgeMs`, `wakeRequests`, `wakeAcked`,
+  `wakeLastMs` (request to acknowledgement).
+
+## Rules in the app
+
+- Haldex values come from the direct link if it is there, else from the block
+  while it is younger than 2 s.
+- The Modes, Setup and Diagnostics tabs keep a 20 s lease, renewed every 5 s,
+  while open and the phone is unlocked. Home does not: it shows relayed values,
+  and a tap on a mode or preset wakes OpenHaldex, sends it, and lets go.
+- Fallback without TT-Engine: OpenHaldex turns Bluetooth on by itself after 20 s
+  standing at idle, as in v1.1.61.
+
+## Decisions and reasons
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| Relay every setting over ESP-NOW, or wake Bluetooth? | Wake Bluetooth | Every page already works over the direct link. A relay needs fragments, retries and its own error handling, and settings replies are several kB. |
+| Does Home keep Bluetooth awake? | No | It is the default page. With the phone in a mount the cockpit would be choppy for the whole drive. |
+| Longer live packet or a second characteristic? | Longer packet | Same number of notifications, so no extra radio slots or task wake-ups on TT-Engine. |
+| May Bluetooth slow the ECU polling? | `udsPoll` gets priority 3, above `rcBle` (2) | Polling always goes first. TT-Engine counts answers/s with and without the app, so this can be checked. |
+| What if ESP-NOW brings the 4-5 s stalls back? | Switch in the app (stored on the board) | On and off can be compared on one drive, without a laptop. |
+| Encrypt OHC1? | No | The worst a stranger in radio range can do is keep Bluetooth on. Settings still need the paired link. |
+
+## Known limits
+
+- The cockpit is less smooth while OpenHaldex's Bluetooth is awake.
+- TT-Engine uses one radio for Bluetooth, the cockpit and ESP-NOW. Broadcast OHT1
+  frames can be lost while its Bluetooth is busy; `lost` in its status counts them.
+
+## Status
+
+| Part | Version | State |
+| --- | --- | --- |
+| OpenHaldex | v1.1.62 | Built; rules, packets and clock rollover simulated. Not in the car yet. |
+| TT-Engine | v0.1.32 | Requested from its session. |
+| App | 0.9.17 | In work. |

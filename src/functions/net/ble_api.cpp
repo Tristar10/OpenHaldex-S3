@@ -204,11 +204,8 @@ uint16_t ageMs(long tick) {
 // flags A: 0 CAN ready, 1 bus failure, 2 temp protection, 3 coupling open,
 //          4 controller disabled, 5 CAN View capture, 6 clutch temp valid, 7 learning
 // flags B: 0 chassis bus seen, 1 Haldex bus seen, 2 reverse
-void sendLive() {
-  if (!g_live || g_live_subscribers == 0 || os_msys_num_free() < kMbufReserve) {
-    return;
-  }
-  uint8_t p[27] = {};
+void buildLive(uint8_t p[kBleApiLiveBytes]) {
+  memset(p, 0, kBleApiLiveBytes);
   p[0] = 1;
   p[1] = (uint8_t)state.mode;
   p[2] = (uint8_t)openhaldexEffectiveMode();
@@ -245,6 +242,14 @@ void sendLive() {
   const int16_t brake = received_brake_pressure_decibar;
   p[25] = (uint8_t)brake;
   p[26] = (uint8_t)((uint16_t)brake >> 8);
+}
+
+void sendLive() {
+  if (!g_live || g_live_subscribers == 0 || os_msys_num_free() < kMbufReserve) {
+    return;
+  }
+  uint8_t p[kBleApiLiveBytes];
+  buildLive(p);
   g_live->notify(p, sizeof(p));
 }
 
@@ -271,6 +276,8 @@ void apiTask(void* arg) {
 }  // namespace
 
 int bleApiLiveSubscribers() { return g_live_subscribers; }
+
+void bleApiBuildLive(uint8_t out[kBleApiLiveBytes]) { buildLive(out); }
 
 bool bleApiAttach(NimBLEServer* server) {
   if (!server || g_request_queue) {
