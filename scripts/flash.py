@@ -217,6 +217,14 @@ def wait_for_port(pio: Path, original_port: str, timeout_seconds: float = 12.0) 
     return None
 
 
+def board_serial(device: dict[str, str]) -> str:
+    """USB serial number without colons: the same board in both modes."""
+    for part in str(device.get("hwid", "")).split():
+        if part.startswith("SER="):
+            return part[4:].replace(":", "").upper()
+    return ""
+
+
 def enter_download_mode(pio: Path, port: str, python_executable: str) -> str:
     """Reboot a running board into the ROM bootloader without pressing buttons.
 
@@ -226,7 +234,9 @@ def enter_download_mode(pio: Path, port: str, python_executable: str) -> str:
     ignores the touch), the original port is returned and esptool's own reset is
     tried as before.
     """
-    before = {str(d["port"]) for d in list_serial_devices(pio, announce=False)}
+    devices = list_serial_devices(pio, announce=False)
+    before = {str(d["port"]) for d in devices}
+    serial = next((board_serial(d) for d in devices if str(d["port"]) == port), "")
     touch = (
         "import serial,sys,time\n"
         "try:\n"
@@ -240,13 +250,21 @@ def enter_download_mode(pio: Path, port: str, python_executable: str) -> str:
         time.sleep(0.5)
         devices = [d for d in list_serial_devices(pio, announce=False) if device_score(d) > 0]
         ports = {str(d["port"]) for d in devices}
-        new_ports = sorted(ports - before)
+        # With two boards plugged in, only follow the one that was chosen.
+        new_ports = sorted(
+            str(d["port"]) for d in devices
+            if str(d["port"]) not in before and (not serial or board_serial(d) == serial)
+        )
         if new_ports:
             print(f"Board rebooted into download mode on {new_ports[0]} (no buttons needed).")
             return new_ports[0]
         if port not in ports and ports:
             # Same name may come back; keep waiting briefly for it.
             continue
+    if serial:
+        now = {str(d["port"]): board_serial(d) for d in list_serial_devices(pio, announce=False)}
+        if now.get(port) != serial:
+            raise FlashError(f"Board {serial} did not come back after the reset; nothing was written.")
     return port
 
 
@@ -272,6 +290,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="only rebuild and install the WebUI/LittleFS image",
     )
+    mode.add_argument(
+        "--firmware-only",
+        action="store_true",
+        help="install only the firmware; keeps maps and logs (use when data/ did not change)",
+    )
     parser.add_argument("--port", help="serial port; auto-detected when omitted")
     parser.add_argument("--environment", default=DEFAULT_ENVIRONMENT, help=argparse.SUPPRESS)
     parser.add_argument(
@@ -295,10 +318,10 @@ def main() -> int:
         port = choose_port(pio, args.port)
 
     print("OpenHaldex-S3 streamlined flasher")
-    mode_name = "filesystem only" if args.filesystem_only else "clean install" if args.clean else "normal update"
+    mode_name = "filesystem only" if args.filesystem_only else "clean install" if args.clean else "firmware only" if args.firmware_only else "normal update"
     print(f"Mode: {mode_name}")
     print(f"Port: {port}")
-    if not args.dry_run:
+    if not args.dry_run and not args.firmware_only:
         print("Note: installing LittleFS replaces custom maps and logs; export anything needed first.")
 
     if not args.skip_build:
@@ -316,8 +339,9 @@ def main() -> int:
             build_dir / "bootloader.bin",
             build_dir / "partitions.bin",
             build_dir / "firmware.bin",
-            littlefs,
         ]
+        if not args.firmware_only:
+            required.append(littlefs)
 
     if not args.dry_run:
         require_files(required)
@@ -365,8 +389,9 @@ def main() -> int:
         flash_pairs += [
             (FLASH_LAYOUT["otadata"], otadata),
             (FLASH_LAYOUT["firmware"], build_dir / "firmware.bin"),
-            (FLASH_LAYOUT["littlefs"], littlefs),
         ]
+        if not args.firmware_only:
+            flash_pairs.append((FLASH_LAYOUT["littlefs"], littlefs))
         for offset, image in flash_pairs:
             flash_command += [hex(offset), str(image)]
 

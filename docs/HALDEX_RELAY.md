@@ -86,6 +86,7 @@ switch its Bluetooth on for a while; it cannot change a Haldex setting.
 | Phone locked or app killed while Bluetooth is awake? | The lease runs out after 20 s | OpenHaldex goes silent by itself; nobody has to switch it off. |
 | Edit presets from the app's saved list? | No, only apply them | Saving an old list could overwrite newer presets on the board. |
 | Who decides when to install? | Claude, as soon as the board and phone are plugged in and the car is parked | The user said on 2026-12-16 to decide and document instead of asking. Parked is checked first because flashing stops Haldex control for a moment. |
+| Flash everything or only the firmware? | Only the firmware (`flash.py --firmware-only`) | Done 2026-12-17 11:10, engine off. The stored files had not changed since v1.1.60, so this kept the maps and logs. The flasher now follows a board by its serial number because both boards were plugged in. |
 | Encrypt OHC1? | No | The worst a stranger in radio range can do is keep Bluetooth on. Settings still need the paired link. |
 
 ## Known limits
