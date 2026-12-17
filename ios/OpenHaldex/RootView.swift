@@ -48,11 +48,12 @@ struct ConnectionBadge: View {
     private var text: String {
         if Mock.enabled { return "Simulator (sample data)" }
         if api.waking && api.state != .ready { return "Waking OpenHaldex…" }
-        if api.relaying && (api.state == .scanning || api.state == .connecting) { return "Live via TT-Engine" }
+        if api.relaying && api.state != .ready && !api.wanted { return "Live via TT-Engine" }
         switch api.state {
         case .bluetoothOff: return "Bluetooth off"
         case .unauthorized: return "Bluetooth not allowed"
-        case .scanning: return api.silentWhileDriving ? "Connects after 20 s stopped" : "Searching…"
+        case .scanning: return api.silentWhileDriving ? "Connects with the engine off" : "Searching…"
+        case .standby: return "Searching…"
         case .connecting: return "Connecting…"
         case .ready: return api.deviceName
         }
@@ -62,8 +63,8 @@ struct ConnectionBadge: View {
         if Mock.enabled { return .purple }
         switch api.state {
         case .ready: return .green
-        case .scanning where api.relaying && !api.waking: return Theme.cyan
-        case .scanning, .connecting: return .yellow
+        case .standby where api.relaying: return Theme.cyan
+        case .standby, .scanning, .connecting: return .yellow
         default: return .red
         }
     }

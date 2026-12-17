@@ -8,7 +8,7 @@ import Foundation
 @MainActor
 final class BLEApi: NSObject, ObservableObject {
     enum LinkState: Equatable {
-        case bluetoothOff, unauthorized, scanning, connecting, ready
+        case bluetoothOff, unauthorized, standby, scanning, connecting, ready
     }
 
     struct ApiError: LocalizedError {
@@ -25,7 +25,7 @@ final class BLEApi: NSObject, ObservableObject {
     @Published private(set) var state: LinkState = .bluetoothOff
     @Published private(set) var deviceName: String = ""
     /// The board closed the link itself: firmware v1.1.61+ keeps Bluetooth
-    /// silent while driving, so it is back once the car stops.
+    /// silent while driving (v1.1.63+: while the engine runs).
     @Published private(set) var silentWhileDriving = false
     /// Compact 5 Hz status (see LiveStatus): from the controller itself, or
     /// through TT-Engine while this link is down.
@@ -34,6 +34,9 @@ final class BLEApi: NSObject, ObservableObject {
     @Published private(set) var relaying = false
     /// Asked TT-Engine to wake the controller's Bluetooth; waiting for it.
     @Published var waking = false
+    /// Set by AppModel. While false there is no scan and no link: everything
+    /// shown comes through TT-Engine, so the controller is left alone.
+    private(set) var wanted = false
     private var direct: LiveStatus?
     private var relayed: LiveStatus?
 
@@ -95,6 +98,19 @@ final class BLEApi: NSObject, ObservableObject {
         if live != now { live = now }
     }
 
+    func setWanted(_ on: Bool) {
+        guard wanted != on else { return }
+        wanted = on
+        if on {
+            if peripheral == nil { startScan() }
+        } else {
+            if central.state == .poweredOn { central.stopScan() }
+            silentWhileDriving = false
+            failAll("Disconnected")
+            reconnect()  // drops the link; startScan() then only goes to standby
+        }
+    }
+
     func reconnect() {
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         peripheral = nil
@@ -113,7 +129,7 @@ final class BLEApi: NSObject, ObservableObject {
         defer { release() }
 
         guard state == .ready, let p = peripheral, let rx else {
-            throw ApiError(message: silentWhileDriving ? "Connects after 20 s stopped" : "Not connected")
+            throw ApiError(message: silentWhileDriving ? "Connects with the engine off" : "Not connected")
         }
 
         var target = path
@@ -193,6 +209,7 @@ final class BLEApi: NSObject, ObservableObject {
 
     private func startScan() {
         guard central.state == .poweredOn else { return }
+        guard wanted else { state = .standby; return }
         state = .scanning
         // Firmware v1.1.25+ advertises the API service. Older firmware only
         // advertised 0x1FF8, which the powertrain logger board now also uses
@@ -218,7 +235,7 @@ extension BLEApi: CBCentralManagerDelegate {
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? ""
         let isOpenHaldex = uuids.contains(BLEApi.apiService) || name.hasPrefix("OpenHaldex")
         Task { @MainActor in
-            guard self.peripheral == nil, isOpenHaldex else { return }
+            guard self.wanted, self.peripheral == nil, isOpenHaldex else { return }
             central.stopScan()
             self.peripheral = peripheral
             self.deviceName = peripheral.name ?? "OpenHaldex"
@@ -245,12 +262,13 @@ extension BLEApi: CBCentralManagerDelegate {
         // A restart or lost range shows up as a timeout instead.
         let byBoard = (error as? CBError)?.code == .peripheralDisconnected
         Task { @MainActor in
+            if let p = self.peripheral, p !== peripheral { return }  // a newer link
             self.peripheral = nil
             self.rx = nil
             self.direct = nil
             self.updateLive()
             self.silentWhileDriving = byBoard
-            self.failAll(byBoard ? "Connects after 20 s stopped" : "Disconnected")
+            self.failAll("Disconnected")
             self.startScan()
         }
     }

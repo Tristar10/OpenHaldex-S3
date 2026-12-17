@@ -347,7 +347,7 @@ struct WifiView: View {
                 } header: {
                     SectionTitle("TT-Engine link (ESP-NOW)")
                 } footer: {
-                    Text("On: RaceChrono and this app get the Haldex values through TT-Engine, and the app can change Haldex settings while driving. Turn it off only to check whether it causes cockpit dropouts. While it's off, the app connects to OpenHaldex after 20 s stopped.")
+                    Text("On: RaceChrono and this app get the Haldex values through TT-Engine, and the app connects to OpenHaldex only while you change something there. Turn it off only to check whether it causes cockpit dropouts. While it's off, the app connects to OpenHaldex about 20 s after the engine is switched off.")
                 }
             }
             Section {

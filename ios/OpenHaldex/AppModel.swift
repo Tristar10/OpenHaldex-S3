@@ -29,6 +29,11 @@ final class AppModel: ObservableObject {
     private var requestsRunning = 0
     private var lastLease = Date.distantPast
     private var releaseTask: Task<Void, Never>?
+    /// A request just finished: keep the link a little for the next one.
+    private var releasing = false
+    /// No Haldex values through TT-Engine since then (nil: they are coming).
+    private var relayMissingSince: Date? = Date()
+    private var lastTick = Date()
     private static let leaseSeconds = 20
 
     init() {
@@ -38,6 +43,7 @@ final class AppModel: ObservableObject {
         Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
+                self?.updateDirect()
                 await self?.keepLease()
             }
         }
@@ -56,13 +62,30 @@ final class AppModel: ObservableObject {
     /// TT-Engine hears the controller and can wake its Bluetooth.
     var canWake: Bool { engine.apiReady && engine.relayed != nil }
 
+    /// The app connects to the controller only to change or read something
+    /// there, never just for live values. Without TT-Engine's relay for a
+    /// while (board absent, or the link switched off) it connects as before.
+    private func updateDirect() {
+        let now = Date()
+        // Just back from the background: give TT-Engine time to reconnect.
+        if now.timeIntervalSince(lastTick) > 3 { relayMissingSince = now }
+        lastTick = now
+        if engine.relayed != nil { relayMissingSince = nil }
+        else if relayMissingSince == nil { relayMissingSince = now }
+        let patience: Double = engine.apiReady ? 20 : 10
+        let noRelay = relayMissingSince.map { now.timeIntervalSince($0) > patience } ?? false
+        api.setWanted(holdingPage || requestsRunning > 0 || releasing || noRelay)
+    }
+
     /// A page that works on the controller is open and the phone is in use.
     func holdHaldex(_ on: Bool) {
         guard holdingPage != on else { return }
         holdingPage = on
         if on {
             releaseTask?.cancel()
+            releasing = false
             lastLease = .distantPast
+            updateDirect()
             Task { await keepLease() }
         } else {
             releaseSoon(after: 0)
@@ -86,9 +109,13 @@ final class AppModel: ObservableObject {
 
     private func releaseSoon(after seconds: Double) {
         releaseTask?.cancel()
+        releasing = true
         releaseTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            guard let self, !Task.isCancelled, !self.holdingPage, self.requestsRunning == 0, self.canWake else { return }
+            guard let self, !Task.isCancelled, !self.holdingPage, self.requestsRunning == 0 else { return }
+            self.releasing = false
+            self.updateDirect()
+            guard self.canWake else { return }
             try? await self.lease(0)
         }
     }
@@ -97,6 +124,7 @@ final class AppModel: ObservableObject {
     func withController<T>(_ work: () async throws -> T) async throws -> T {
         releaseTask?.cancel()
         requestsRunning += 1
+        updateDirect()
         defer {
             requestsRunning -= 1
             if requestsRunning == 0 { releaseSoon(after: 8) }
@@ -105,6 +133,8 @@ final class AppModel: ObservableObject {
             Task { await keepLease() }
         } else if canWake {
             try await wake()
+        } else {
+            try await waitConnected(6)
         }
         return try await work()
     }
@@ -113,7 +143,11 @@ final class AppModel: ObservableObject {
         api.waking = true
         defer { api.waking = false }
         if -lastLease.timeIntervalSinceNow > 2 { try await lease(Self.leaseSeconds) }
-        let deadline = Date().addingTimeInterval(12)
+        try await waitConnected(12)
+    }
+
+    private func waitConnected(_ seconds: Double) async throws {
+        let deadline = Date().addingTimeInterval(seconds)
         while !connected {
             try Task.checkCancellation()
             if Date() > deadline { throw BLEApi.ApiError(message: "OpenHaldex didn't connect, try again") }
@@ -128,7 +162,7 @@ final class AppModel: ObservableObject {
             status = Mock.enabled ? Mock.response("/api/status") : try await api.get("/api/status")
             lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            if connected { lastError = error.localizedDescription }
         }
     }
 

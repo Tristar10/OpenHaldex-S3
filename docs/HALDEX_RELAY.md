@@ -64,6 +64,9 @@ switch its Bluetooth on for a while; it cannot change a Haldex setting.
 
 ## Rules in the app
 
+- App 0.9.18: no scan for and no link to OpenHaldex unless one of the Haldex tabs
+  is open or a change is being sent. Exception: no relayed values for 20 s (10 s
+  without TT-Engine). Before, it connected whenever it saw OpenHaldex advertise.
 - Haldex values come from the direct link if it is there, else from the block
   while it is younger than 2 s.
 - The Modes, Setup and Diagnostics tabs keep a 20 s lease, renewed every 5 s,
@@ -116,13 +119,16 @@ live packet.
 - Works: silent on the move every time, round trip about 28 -> 11 ms; OHC1
   accepted in about 80 ms; no effect on ECU polling seen.
 - ESP-NOW loss about 5 % outside the outage.
+- Opening the app while parked connected it to both boards at once. TT-Engine
+  restarted within seconds of that, and OpenHaldex jammed about 15 s after the app
+  had left. Cause of both unproven; 0.9.18 removes the direct connection.
 - Not tested: changing settings on the move; RaceChrono never connected.
 
 ## Car test
 
 Parked, ignition on:
 
-1. Home says "OpenHaldex", connected directly. TT-Engine status in the app:
+1. Home says "Live via TT-Engine", not "OpenHaldex". TT-Engine status in the app:
    `openhaldex` has `linked` = yes and a small `relayAgeMs`.
 2. Change a mode, a preset and the lock once each from the cockpit's wheel
    pop-up, so the board log and the head unit log can be compared.
