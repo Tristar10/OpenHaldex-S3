@@ -137,3 +137,11 @@ module-side frames are not sent over BLE.
 
 Vehicle speed, RPM, accelerator and actual lock will remain zero on a bench with
 no CAN harness. Test those channels at idle before the first driving session.
+
+## Checking a log
+
+`/usr/bin/python3 scripts/rc_log_check.py session_..._v3.csv` (RaceChrono export,
+CSV v3) prints the real update rate, dropouts and delay. Six laps from October and
+November 2026, over the earlier link, give the baseline: 20.0/s without dips, rpm
+17.6-18.5 new values/s, no gap of 0.25 s or more while moving, device speed
+240-360 ms ahead of GPS (GPS itself is late; compare logs, not with zero).
