@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <driver/twai.h>
 
+// Before CAN starts: the CAN tasks write into these buffers.
+void canviewInit();
 void canviewCacheFrame(const twai_message_t& msg, uint8_t bus);
 void canviewCacheFrameTx(const twai_message_t& msg, uint8_t bus, bool generated = false);
 String canviewBuildJson(uint16_t decoded_limit, uint8_t raw_limit, const String& bus_filter);

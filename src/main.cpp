@@ -19,6 +19,7 @@ uint32_t g_tx_stall_recoveries = 0;  // Wi-Fi TX-stall rejoins (one-board build)
 #include <ESPAsyncWebServer.h>
 #endif
 
+#include "functions/canview/canview.h"
 #include "functions/can/can.h"
 #include "functions/config/config.h"
 #include "functions/core/state.h"
@@ -646,6 +647,7 @@ void setup() {
   mappedInputSignalsInit();
   modeTriggerInit();
   dashboardSignalsInit();
+  canviewInit();  // before anything opens CAN
   powerInitBootState();
   powerLoadBootSettings();
   if (!powerBootProbeOrSleep()) {

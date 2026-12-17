@@ -4,6 +4,7 @@
 #include "functions/canview/vw_pq_chassis_dbc.h"
 #include "functions/core/state.h"
 #include "functions/storage/filelog.h"
+#include <esp_heap_caps.h>
 #include <math.h>
 #include <stdlib.h>
 
@@ -26,12 +27,15 @@ struct canview_frame_t {
 
 static canview_frame_t canview_chassis_cache[CANVIEW_CHASSIS_CACHE_SIZE];
 static canview_frame_t canview_haldex_cache[CANVIEW_HALDEX_CACHE_SIZE];
-static canview_frame_t canview_raw_chassis[CANVIEW_RAW_HISTORY];
-static canview_frame_t canview_raw_haldex[CANVIEW_RAW_HISTORY];
+// The histories (15 KB) live in PSRAM, see canviewInit(): internal RAM is what
+// the radio runs short of. The caches stay internal, they are searched for
+// every CAN frame.
+static canview_frame_t* canview_raw_chassis = nullptr;
+static canview_frame_t* canview_raw_haldex = nullptr;
 static canview_frame_t canview_chassis_cache_tx[CANVIEW_CHASSIS_CACHE_SIZE];
 static canview_frame_t canview_haldex_cache_tx[CANVIEW_HALDEX_CACHE_SIZE];
-static canview_frame_t canview_raw_chassis_tx[CANVIEW_RAW_HISTORY];
-static canview_frame_t canview_raw_haldex_tx[CANVIEW_RAW_HISTORY];
+static canview_frame_t* canview_raw_chassis_tx = nullptr;
+static canview_frame_t* canview_raw_haldex_tx = nullptr;
 static uint8_t canview_raw_chassis_idx = 0;
 static uint8_t canview_raw_haldex_idx = 0;
 static uint8_t canview_raw_chassis_tx_idx = 0;
@@ -49,7 +53,22 @@ struct canview_dump_entry_t {
   uint8_t data[8];
 };
 
-static canview_dump_entry_t canview_dump_ring[CANVIEW_DUMP_HISTORY];
+static canview_dump_entry_t* canview_dump_ring = nullptr;
+
+template <typename T>
+static T* canview_alloc(size_t count) {
+  void* p = heap_caps_calloc(count, sizeof(T), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return (T*)(p ? p : calloc(count, sizeof(T)));
+}
+
+void canviewInit() {
+  canview_raw_chassis = canview_alloc<canview_frame_t>(CANVIEW_RAW_HISTORY);
+  canview_raw_haldex = canview_alloc<canview_frame_t>(CANVIEW_RAW_HISTORY);
+  canview_raw_chassis_tx = canview_alloc<canview_frame_t>(CANVIEW_RAW_HISTORY);
+  canview_raw_haldex_tx = canview_alloc<canview_frame_t>(CANVIEW_RAW_HISTORY);
+  canview_dump_ring = canview_alloc<canview_dump_entry_t>(CANVIEW_DUMP_HISTORY);
+}
+
 static uint16_t canview_dump_idx = 0;
 static String canview_escape_json(const String& input) {
   String out;
