@@ -54,7 +54,7 @@ sign is already corrected):
 | Channel | Unit | RaceChrono equation |
 | --- | --- | --- |
 | Steering angle | deg (right +, left −) | `bytesToInt(raw, 0, 2) / 10.0` |
-| Brake pressure | bar | `bytesToInt(raw, 2, 2) / 10.0` |
+| Brake pressure | kPa | `bytesToInt(raw, 2, 2) * 10` (sent as 0.1 bar) |
 | Haldex clutch temp | °C | `bytesToInt(raw, 4, 2)` (32767 = not read yet) |
 | Gear | number | `G` |
 | ABS active | 0/1 | `bitsToUint(raw, 56, 1)` |
@@ -87,12 +87,15 @@ PID `0xFFFF0004` (since v1.1.12):
 | Intake air temp | °C | `C - 40` | MOTOR_07 0x640 |
 | Gearbox temp | °C | `D - 40` | GETRIEBE_12 0x0AE |
 | Boost (gauge) | kPa | `E * 2` | MOTOR_04 0x107 |
-| Oil pressure | bar | `F / 10.0` | MOTOR_04 0x107 |
+| Oil pressure | kPa | `F * 10` (sent as 0.1 bar) | MOTOR_04 0x107 |
 | Gearbox input torque | Nm | `bytesToInt(raw, 6, 2)` | GETRIEBE_12 0x0AE, DSG only |
 
 RaceChrono's pressure channels expect kPa and do the psi/bar conversion
 themselves from its unit setting, so give boost in kPa (`E * 2`); an equation
 that already outputs psi gets converted a second time and reads about 7x low.
+The same goes for brake and oil pressure: they are sent in 0.1 bar, so `* 10`
+gives kPa. The old `/ 10.0` (bar) read 100x low in a pressure channel
+(18 bar of braking showed as 0.18 bar; RaceChrono log of 24 Dec).
 
 Gear, boost and oil pressure all come from MOTOR_04 (0x107). If all three read
 0 in the car, that frame is not reaching the board's chassis bus; check for

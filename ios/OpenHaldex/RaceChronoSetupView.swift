@@ -32,7 +32,7 @@ struct RaceChronoSetupView: View {
         ]),
         Packet(pid: 0xFFFF_0002, title: "Chassis", channels: [
             Channel(name: "Steering angle (right +)", unit: "deg", equation: "bytesToInt(raw, 0, 2) / 10.0"),
-            Channel(name: "Brake pressure", unit: "bar", equation: "bytesToInt(raw, 2, 2) / 10.0"),
+            Channel(name: "Brake pressure", unit: "kPa", equation: "bytesToInt(raw, 2, 2) * 10"),
             Channel(name: "Haldex clutch temp", unit: "°C", equation: "bytesToInt(raw, 4, 2)"),
             Channel(name: "Gear", unit: "number", equation: "G"),
             Channel(name: "ABS active", unit: "0/1", equation: "bitsToUint(raw, 56, 1)"),
