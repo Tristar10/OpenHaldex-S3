@@ -126,6 +126,15 @@ final class CameraTests: XCTestCase {
         s[0] = 1; s[1] = 3; s[15] = 0x10; s[16] = 0x27; s[37] = 77
         XCTAssertEqual(DJIRemote.status(.init(set: 0x1D, id: 2, type: 0, seq: 1, payload: s)),
                        .init(recording: true, battery: 77, freeMB: 10000, remainSeconds: 0, tooHot: false, asleep: false))
+        // From a real Action 6 in photo mode, and in video mode while recording.
+        func real(_ hex: String) -> DJIRemote.Status? { DJIRemote.status(.init(set: 0x1D, id: 2, type: 0, seq: 1, payload: bytes(hex))) }
+        let photo = real("050103010000000001000000000000728b0000fe260000000000000000000000000000000060")
+        XCTAssertEqual(photo?.cantFilm, true)
+        XCTAssertEqual(photo?.recording, false)
+        let film = real("01030a070001000001000000000000718b0000000000001f1100000000000000000000000060")
+        XCTAssertEqual(film?.cantFilm, false)
+        XCTAssertEqual(film?.recording, true)
+        XCTAssertEqual(film?.battery, 96)
         var m = [UInt8](repeating: 0, count: 46)
         m[0] = 1; m[1] = 5; m.replaceSubrange(2..<7, with: Array("VIDEO".utf8)); m[23] = 2; m[24] = 4
         m.replaceSubrange(25..<29, with: Array("4K60".utf8))
@@ -136,6 +145,9 @@ final class CameraTests: XCTestCase {
         XCTAssertEqual([z.set, z.id] + z.payload, [0, 0x1A, 3])
         XCTAssertEqual(DJIRemote.record(true, seq: 1).payload, bytes("0000FF33 00 00000000"))
         XCTAssertEqual(DJIRemote.record(false, seq: 1).payload[4], 1)
+        // DJI's example with video in place of hyperlapse.
+        let v = DJIRemote.videoMode(seq: 5)
+        XCTAssertEqual([v.set, v.id] + v.payload, bytes("1D 04 000033FF 01 01473936"))
     }
 }
 

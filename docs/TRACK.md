@@ -59,8 +59,9 @@ Nothing to press between runs. Add cones by hand.
 ## Test connections
 
 Track, **Test the Dragy and the Osmo** (when no session is running) tries each device by itself,
-standing still. The Osmo test records one short clip, downloads it, plays it, and sends the camera to sleep and wakes it. The log it can
-share has every message from the devices, but no positions and no Wi-Fi password.
+standing still. The Osmo test records one short clip, downloads it, plays it, checks whether the phone
+is online on the camera's Wi-Fi, and sends the camera to sleep and wakes it. Leaving the page deletes the
+clip from the phone, never from the camera. The log it can share has every message from the devices, but no positions and no Wi-Fi password.
 
 ## Data
 
@@ -98,9 +99,14 @@ share has every message from the devices, but no positions and no Wi-Fi password
 - There is no known command that turns the camera's Wi-Fi off. As soon as the last file is here the app closes
   the file link, the UDP link and Bluetooth. An Action 5 then puts its Wi-Fi to sleep (Osmosis). On the first
   try with a real Action 6 the phone stayed connected.
-- So the test page then sends DJI's sleep command and times how long the Wi-Fi stays. Waking is less sure: DJI
-  uses a broadcast that iOS can't send, so the app tries connecting, the power command and the wake message
-  Osmosis saw for an Osmo Nano. Sessions don't use sleep until this works on a real Action 6.
+- DJI's sleep command works on a real Action 6: the phone was off its Wi-Fi 12 s later. Waking didn't: the app
+  had closed Bluetooth, and a sleeping Action 6 didn't take a new connection for 40 s. DJI's remotes wake it
+  with a broadcast that iOS can't send ("WKP" and the camera's address); an ESP32 can. DJI also says the
+  connection stays up during sleep, so the test page now keeps it and tries the power command and a button
+  press over it. Sessions don't use sleep until waking works.
+- The camera's own storage is asked first, or the card if the last clip was on it. The other one is only
+  asked when a clip is missing, because a camera without a card takes 9 s to answer.
+- "Record" in photo mode takes a photo, so the app switches photo, timelapse and hyperlapse to video first.
 
 ## Overlay
 
@@ -140,7 +146,8 @@ After adding files: `cd ios && xcodegen generate`.
 ## Status (2026-12-29)
 
 - Timing: seven solo runs exported from RaceChrono, with its lines, agree within 0.024 s.
-- Not tried yet: a real Dragy, TT-Engine's fast feed in this app, a real Osmo, a real event.
-- Not tried yet: downloading clips from a real camera. The conversation is tested against a
-  stand-in camera and against two real Action 6 clip lists published with Osmosis.
-- A sleeping camera can't be woken: iOS doesn't allow the broadcast DJI's remotes use.
+- Real Osmo Action 6 and iPhone 15 Pro Max: recording, stopping, the small copy and the full file work
+  (41 MB in under 1 s, 24 s from stop to the full file, 9 s of it waiting for a card that wasn't there), and
+  sleep works. Nothing to tap once the phone had been accepted and had joined the Wi-Fi before.
+- Not solved: waking the camera from the phone.
+- Not tried yet: a real Dragy, TT-Engine's fast feed in this app, a real event.

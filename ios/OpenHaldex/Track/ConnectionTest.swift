@@ -11,6 +11,7 @@ final class ConnectionTest: ObservableObject {
     @Published private(set) var connect = Step.waiting
     @Published private(set) var record = Step.waiting
     @Published private(set) var download = Step.waiting
+    @Published private(set) var online = Step.waiting
     @Published private(set) var asleep = Step.waiting
     @Published private(set) var awake = Step.waiting
     @Published private(set) var clip: URL?
@@ -28,6 +29,8 @@ final class ConnectionTest: ObservableObject {
         gps = session.gps
         camera = session.camera
         clips = session.clips
+        // Left over when the app was closed during a test.
+        Self.deleteClip()
     }
 
     func toggleGPS() {
@@ -43,9 +46,12 @@ final class ConnectionTest: ObservableObject {
         connect = .running("Searching. Is the Osmo on?")
         record = .waiting
         download = .waiting
+        online = .waiting
         asleep = .waiting
         awake = .waiting
+        left = false
         clip = nil
+        Self.deleteClip()
         LinkLog.shared.add("test", "Osmo test started")
         UIApplication.shared.isIdleTimerDisabled = true
         let before = Self.latest
@@ -56,11 +62,20 @@ final class ConnectionTest: ObservableObject {
         Self.latest = task
     }
 
-    /// When the page is left.
+    /// When the page is left. The test clip goes too, now or when a running test has ended.
     func stop() {
         if testingGPS { toggleGPS() }
         stopCamera()
+        left = true
+        clip = nil
+        Self.deleteClip()
     }
+    private var left = false
+
+    /// The small copy. The full file is deleted as soon as it has arrived. Clips of runs are kept
+    /// elsewhere, in the Track folder.
+    nonisolated private static let clipFile = FileManager.default.temporaryDirectory.appendingPathComponent("osmo-test.mp4")
+    static func deleteClip() { try? FileManager.default.removeItem(at: clipFile) }
 
     func stopCamera() {
         guard testingCamera else { return }
@@ -79,12 +94,14 @@ final class ConnectionTest: ObservableObject {
         connect = ended(connect)
         record = ended(record)
         download = ended(download)
+        online = ended(online)
         asleep = ended(asleep)
         awake = ended(awake)
         LinkLog.shared.add("test", "connect \(connect), record \(record), download \(download), sleep \(asleep), wake \(awake)")
         LinkLog.shared.add("test", "Osmo test ended")
         UIApplication.shared.isIdleTimerDisabled = session.active
         testingCamera = false
+        if left { clip = nil; Self.deleteClip() }
     }
 
     /// Also when the test was stopped before the camera said it is recording, or the
@@ -156,8 +173,8 @@ final class ConnectionTest: ObservableObject {
         var finished = false
         clips.start([.init(run: "test", started: started, seconds: seconds, newest: true, thenFull: true)], taken: [], joinWithin: 300) { [weak self] _, name, file, full in
             guard !full else { try? FileManager.default.removeItem(at: file); return }
-            let to = FileManager.default.temporaryDirectory.appendingPathComponent("osmo-test.mp4")
-            try? FileManager.default.removeItem(at: to)
+            let to = Self.clipFile
+            Self.deleteClip()
             guard (try? FileManager.default.moveItem(at: file, to: to)) != nil else { return }
             LinkLog.shared.add("test", "saved \(name)")
             self?.clip = to
@@ -168,7 +185,15 @@ final class ConnectionTest: ObservableObject {
             if case .failed(let why) = clips.phase { download = .failed("Small copy on the phone, but the full quality failed: \(why)") }
             else { download = .ok("Small copy on the phone" + (clips.fullSpeed.map { ". Full quality: \($0)" } ?? "")) }
         } else if case .failed(let why) = clips.phase { download = .failed(why) }
-        if clip != nil, !Task.isCancelled { await sleepAndWake() }
+        guard clip != nil, !Task.isCancelled else { return }
+        if ClipFetcher.onCameraWiFi() {
+            online = .running("Checking")
+            let net = await ClipFetcher.online()
+            guard !Task.isCancelled else { return }
+            online = net.phone ? .ok("Every app is online over mobile data")
+                : net.app ? .failed("Only this app can use mobile data. Other apps have no internet.") : .failed("No internet while the phone is on this Wi-Fi.")
+        } else { online = .ok("The phone wasn't on the Osmo's Wi-Fi any more") }
+        await sleepAndWake()
     }
 
     /// Sleep should end the camera's Wi-Fi, so that the phone gets its internet back.
@@ -247,6 +272,7 @@ struct ConnectionTestView: View {
                     row("Records", test.record)
                     row("Sends the clip", test.download)
                     if test.clip != nil {
+                        row("Internet on the Osmo's Wi-Fi", test.online)
                         row("Sleeps", test.asleep)
                         row("Wakes up", test.awake)
                     }
@@ -256,7 +282,7 @@ struct ConnectionTestView: View {
                 }
             } header: {
                 SectionTitle("Osmo").textCase(nil)
-            } footer: { Text("Switch the camera on in video mode. It records one short clip, which stays on the card, then sleeps and wakes up.") }
+            } footer: { Text("Switch the camera on. It records one short clip, which stays on the card, then sleeps and wakes up. The copy on the phone is deleted when you leave this page.") }
 
             Section {
                 if let log { ShareLink("Share the test log", item: log) }

@@ -158,9 +158,20 @@ final class ClipFetcher: ObservableObject {
         do {
             try await files.open()
             try await files.enterPlayback()
+            // The store that had the last clip comes first. Asking for a card that isn't there takes 9 s.
+            let first = UserDefaults.standard.string(forKey: "osmoStore") == "card" ? CameraClip.Store.card : .builtIn
             var clips: [CameraClip] = [], failure: Error?
-            for store in [CameraClip.Store.card, .builtIn] {
+            for store in [first, first == .card ? .builtIn : .card] {
                 do { clips += try await files.clips(store) } catch is CancellationError { throw CancellationError() } catch { failure = error }
+                // Every clip found by its own time or name, so the other store can't have a better one.
+                var used = taken
+                let all = wants.allSatisfy { w in
+                    if let name = w.full { return clips.contains { $0.name == name } }
+                    guard let c = CameraClip.match(clips, started: w.started, seconds: w.seconds, taken: used, newest: false) else { return false }
+                    used.insert(c.name)
+                    return true
+                }
+                if all { break }
             }
             if clips.isEmpty, let failure { throw failure }
             LinkLog.shared.add("clips", "\(clips.count) on the camera, newest " + clips.sorted { $0.name > $1.name }.prefix(3).map { "\($0.name) \($0.seconds) s" }.joined(separator: ", "))
@@ -185,6 +196,7 @@ final class ClipFetcher: ObservableObject {
                     for (i, j) in some.enumerated() {
                         if full, !Self.room(for: j.clip) { throw Problem(text: "Not enough space on the phone for the full video. It stays on the camera.") }
                         phase = .downloading(i + 1, of: some.count, full: full)
+                        UserDefaults.standard.set(j.clip.store == .card ? "card" : "builtIn", forKey: "osmoStore")
                         save(j.want.run, j.clip.name, try await self.download(j.clip, full: full), full)
                     }
                     UserDefaults.standard.set(true, forKey: "osmoClipsWorked")
@@ -239,6 +251,7 @@ final class ClipFetcher: ObservableObject {
                     if full { fullSpeed = text }
                     return file
                 }
+                try? FileManager.default.removeItem(at: file)
                 last = Problem(text: "The camera answered \(code) for the clip.")
             } catch {
                 if Task.isCancelled { throw CancellationError() }
@@ -273,6 +286,29 @@ final class ClipFetcher: ObservableObject {
         }
         LinkLog.shared.add("clips", "join by the app: accepted")
         return true
+    }
+
+    /// Whether the phone is online while it is on the camera's Wi-Fi: `phone` for every app, `app`
+    /// for this one when it insists on mobile data. Asks the page iOS itself checks with.
+    static func online() async -> (phone: Bool, app: Bool) {
+        let setup = URLSessionConfiguration.ephemeral
+        setup.timeoutIntervalForRequest = 8
+        let session = URLSession(configuration: setup)
+        defer { session.finishTasksAndInvalidate() }
+        let page = try? await session.data(from: URL(string: "https://captive.apple.com/hotspot-detect.html")!).0
+        let phone = page.map { String(decoding: $0, as: UTF8.self).contains("Success") } ?? false
+
+        let how = NWParameters.tls
+        how.requiredInterfaceType = .cellular
+        let link = NWConnection(host: "captive.apple.com", port: 443, using: how)
+        link.start(queue: .global())
+        defer { link.cancel() }
+        var app = false
+        for _ in 0..<80 where !app {
+            if case .ready = link.state { app = true } else { try? await Task.sleep(nanoseconds: 100_000_000) }
+        }
+        LinkLog.shared.add("test", "on the camera's Wi-Fi \(onCameraWiFi()), internet for every app \(phone), for this app over mobile data \(app)")
+        return (phone, app)
     }
 
     /// The camera gives phones addresses in 192.168.2.x.

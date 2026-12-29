@@ -72,15 +72,24 @@ final class OsmoLink: NSObject, ObservableObject {
 
     func record(_ on: Bool) {
         guard state == .ready else { return }
-        pending = (nextSeq(), on, Date(), 1)
         problem = nil
+        if on, status?.cantFilm == true {
+            // In photo mode it would take a photo. The command follows once it is in video mode (see
+            // `received`), or with the first repeat.
+            LinkLog.shared.add("remote", "-> video mode")
+            pending = (nextSeq(), on, Date(), 0)
+            send(DJIRemote.videoMode(seq: nextSeq()))
+            return
+        }
+        pending = (nextSeq(), on, Date(), 1)
         LinkLog.shared.add("remote", on ? "-> record" : "-> stop")
         send(DJIRemote.record(on, seq: pending!.seq))
     }
 
     // MARK: Sleep
 
-    /// Puts the camera to sleep and lets go of it. False when it didn't agree.
+    /// Puts the camera to sleep and keeps the Bluetooth connection, which DJI says stays up:
+    /// an Action 6 can't be reached again once it is gone. False when it didn't agree.
     func sleep() async -> Bool {
         guard state == .ready, !recording else { return false }
         let n = nextSeq()
@@ -94,27 +103,38 @@ final class OsmoLink: NSObject, ObservableObject {
             stop()
             return false
         }
-        stop()
         return true
     }
 
-    enum Waking: String { case connecting = "by connecting", power = "with the power command", files = "with the file link's wake message" }
+    enum Waking: String, CaseIterable {
+        case power = "with the power command", button = "with a button press"
+        case connecting = "by connecting", files = "with the file link's wake message"
+    }
 
-    /// Wakes the camera, by the first of three ways after which it reports its status again.
-    /// Which one an Action 6 needs isn't known. Leaves the remote running.
+    /// Wakes the camera, by the first way after which it reports its status again. On a real
+    /// Action 6 the last two failed after its connection was closed. Leaves the remote running.
     func wake() async -> Waking? {
-        for way in [Waking.connecting, .power, .files] {
+        for way in Waking.allCases {
             guard !Task.isCancelled else { break }
+            if way == .power || way == .button, state != .ready {
+                LinkLog.shared.add("remote", "can't wake \(way.rawValue): not connected")
+                continue
+            }
             LinkLog.shared.add("remote", "wake \(way.rawValue)")
             if way == .files {
                 stop()
                 await OsmoKeys.wakeCamera()
             }
             let since = Date()
-            start()
             // A sleeping camera sends nothing, so any status means that it is awake.
-            if way == .power, writer != nil { send(DJIRemote.power(asleep: false, seq: nextSeq())) }
-            if await Self.wait(way == .files ? 15 : 7, for: { state == .ready && lastStatus > since && status?.asleep != true }) {
+            switch way {
+            case .power: send(DJIRemote.power(asleep: false, seq: nextSeq())); keepAsking()
+            case .button: send(DJIRemote.pressQS(seq: nextSeq()))
+            case .connecting: stop(); start()
+            case .files: start()
+            }
+            // Waking may drop the connection for a moment (DJI), and connecting took up to 11 s.
+            if await Self.wait(way == .button ? 8 : 15, for: { state == .ready && lastStatus > since && status?.asleep != true }) {
                 LinkLog.shared.add("remote", "awake \(way.rawValue), \(String(format: "%.1f", -since.timeIntervalSinceNow)) s")
                 return way
             }
@@ -174,6 +194,10 @@ final class OsmoLink: NSObject, ObservableObject {
         problem = nil
         state = .approve
         send(DJIRemote.connect(deviceId: identity.id, mac: identity.mac, code: .random(in: 0...9999), seq: nextSeq()))
+        keepAsking()
+    }
+
+    private func keepAsking() {
         loop?.cancel()
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -224,6 +248,11 @@ final class OsmoLink: NSObject, ObservableObject {
             lastStatus = Date()
             status = s
             recording = s.recording
+            if !s.cantFilm, let p = pending, p.on, p.tries == 0 {
+                pending = (p.seq, true, Date(), 1)
+                LinkLog.shared.add("remote", "-> record")
+                send(DJIRemote.record(true, seq: p.seq))
+            }
             if s.tooHot { problem = "The camera is too hot to record." }
         } else if let m = DJIRemote.modeText(f) {
             lastStatus = Date()

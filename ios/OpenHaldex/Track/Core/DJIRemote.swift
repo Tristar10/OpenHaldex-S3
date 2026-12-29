@@ -74,6 +74,14 @@ enum DJIRemote {
     static func power(asleep: Bool, seq: UInt16) -> Frame {
         Frame(set: 0x00, id: 0x1A, type: mustAnswer, seq: seq, payload: [asleep ? 3 : 0])
     }
+    /// To normal video. The reserved bytes are the ones in DJI's example.
+    static func videoMode(seq: UInt16) -> Frame {
+        Frame(set: 0x1D, id: 0x04, type: mayAnswer, seq: seq, payload: [0, 0, 0x33, 0xFF, 1, 1, 0x47, 0x39, 0x36])
+    }
+    /// One short press of the remote's QS button, which changes the mode of a camera that is awake.
+    static func pressQS(seq: UInt16) -> Frame {
+        Frame(set: 0x00, id: 0x11, type: mayAnswer, seq: seq, payload: [2, 1, 0, 0])
+    }
     /// Status now and on every change.
     static func subscribe(seq: UInt16) -> Frame {
         Frame(set: 0x1D, id: 0x05, type: noAnswer, seq: seq, payload: [3, 20, 0, 0, 0, 0])
@@ -86,13 +94,17 @@ enum DJIRemote {
         var remainSeconds: Int
         var tooHot: Bool
         var asleep: Bool
+        /// 1 is video.
+        var mode = 1
+        /// Photo, timelapse or hyperlapse: "record" would not film a run.
+        var cantFilm: Bool { [0x02, 0x05, 0x0A].contains(mode) }
     }
     static func status(_ f: Frame) -> Status? {
         guard f.set == 0x1D, f.id == 0x02, f.payload.count >= 38 else { return nil }
         let p = LittleEndian(b: f.payload)
         // Status 3 is "photo or recording", 5 is pre-recording. Mode 5 is photo.
         return Status(recording: (p.u8(1) == 3 || p.u8(1) == 5) && p.u8(0) != 5, battery: p.u8(37), freeMB: p.u32(15),
-                      remainSeconds: p.u32(23), tooHot: p.u8(30) >= 2, asleep: p.u8(28) == 3)
+                      remainSeconds: p.u32(23), tooHot: p.u8(30) >= 2, asleep: p.u8(28) == 3, mode: p.u8(0))
     }
     /// The newer status: mode and settings as text ("VIDEO", "4K60"). Reported to be
     /// all an Action 6 sends, so on it the record command's answer is the only proof.
