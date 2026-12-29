@@ -41,6 +41,19 @@ Nothing to press between runs. Add cones by hand.
   known from the walk, because the Dragy is held over the cone.
 - After a run, the page lists up to three cones where it was more than 2 ft wider than the best run.
 
+## Cues during the run
+
+- Off until switched on under **Next run**. The Solo rules let data systems only display and record
+  during a run (13.2.B), and it isn't clear that cues count. Ask the chief steward first.
+- At most three, from the last run: where it lost 0.1 s or more to the best go at that section, and a
+  pedal is the fix. The rest stays advice on the page. Needs two runs on the course.
+- Brake (red, three fast beeps), wait (yellow, one long tone), off the brake (blue, two rising
+  tones), gas (green, a sweep up). No words are spoken.
+- Given about 1.5 s before the spot, from the last run's time to it and the speed now, plus the delay of
+  the sound output. None when the car is more than 12 m off the line.
+- The phone must be unlocked with the app open; the color covers whatever page is on.
+- Each saved run lists the cues it was given.
+
 ## Test connections
 
 Track, **Test the Dragy and the Osmo** (when no session is running) tries each device by itself,

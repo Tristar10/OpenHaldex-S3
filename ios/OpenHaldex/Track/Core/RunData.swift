@@ -22,6 +22,8 @@ struct SavedRun: Codable, Identifiable {
     var cameraStop: Double?
     /// The clip's name on the camera, once its small copy is on the phone.
     var clip: String?
+    /// The cues given during this run, to see later whether they helped.
+    var cues: [Cue]?
 
     var time: Double { finish - start }
 

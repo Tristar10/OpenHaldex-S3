@@ -19,6 +19,12 @@ final class TrackSession: ObservableObject {
     @Published private(set) var carRate = 0
     @Published private(set) var carConnected = false
     @AppStorage("trackAutoCamera") var autoCamera = true
+    /// Off until asked for: the rules on cues during a run are not clear.
+    @AppStorage("trackCues") private(set) var cuesOn = false
+    /// From the last run, whichever run is on screen.
+    @Published private(set) var cuePlan: CuePlan?
+    @Published private(set) var cuesMuted: Set<String> = []
+    @Published private(set) var cueShown: CueAction?
 
     let gps = GpsLink()
     let camera = OsmoLink()
@@ -27,6 +33,10 @@ final class TrackSession: ObservableObject {
     /// The connection test is using the camera.
     var cameraLent = false
 
+    private let sound = CuePlayer()
+    private var tracker: CueTracker?
+    private var cuesGiven: [Cue] = []
+    private var cueOff: Task<Void, Never>?
     private weak var engine: EngineLink?
     private var detector = RunDetector()
     /// Looks for the first run without the walked lines, in case they are off.
@@ -75,6 +85,7 @@ final class TrackSession: ObservableObject {
         openRaw()
         gps.start()
         if autoCamera { camera.start() }
+        if cuesOn { sound.prepare() }
         engine?.setFastData(true)
         UIApplication.shared.isIdleTimerDisabled = true
         ticker = Task { [weak self] in
@@ -90,6 +101,8 @@ final class TrackSession: ObservableObject {
         guard active else { return }
         active = false
         onCourse = false
+        endCues()
+        sound.stop()
         ticker?.cancel()
         if cameraByUs { camera.record(false); cameraByUs = false }
         engine?.setFastData(false)
@@ -164,12 +177,15 @@ final class TrackSession: ObservableObject {
         case .launched:
             onCourse = true
             startCamera()
+            startCues()
         case .finished(let pass):
             onCourse = false
             stopCamera()
+            endCues()
             finished(pass)
         case .abandoned:
             onCourse = false
+            endCues()
             dropCamera()
         case nil:
             // Staged, but then drove off somewhere else.
@@ -177,6 +193,47 @@ final class TrackSession: ObservableObject {
                 dropCamera()
             }
         }
+        if let due = tracker?.push(f) { give(due) }
+    }
+
+    // MARK: Cues
+
+    func setCues(_ on: Bool) {
+        objectWillChange.send()
+        cuesOn = on
+        if on { sound.prepare() } else { endCues() }
+    }
+    func mute(_ id: String, _ on: Bool) { if on { cuesMuted.insert(id) } else { cuesMuted.remove(id) } }
+    func preview(_ a: CueAction) {
+        guard !onCourse else { return }
+        show(a, for: 1.2)
+    }
+
+    private func startCues() {
+        cuesGiven = []
+        guard cuesOn, let p = cuePlan else { return }
+        let cues = p.cues.filter { !cuesMuted.contains($0.id) }
+        // The Dragy's position is about 0.1 s old when it gets here.
+        tracker = cues.isEmpty ? nil : CueTracker(plan: p, cues: cues, lead: 1.5 + 0.1 + sound.delay)
+    }
+    private func give(_ due: CueTracker.Due) {
+        cuesGiven.append(due.cue)
+        show(due.cue.action, for: due.seconds)
+    }
+    private func show(_ a: CueAction, for seconds: Double) {
+        sound.play(a)
+        cueShown = a
+        cueOff?.cancel()
+        cueOff = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
+            guard !Task.isCancelled else { return }
+            self?.cueShown = nil
+        }
+    }
+    private func endCues() {
+        tracker = nil
+        cueOff?.cancel()
+        cueShown = nil
     }
 
     /// The first run ended without a time from the walked lines. True if new lines gave it one.
@@ -288,7 +345,9 @@ final class TrackSession: ObservableObject {
             if b > a { slice[ch.rawValue] = .init(t: Array(s.t[a...b]), v: Array(s.v[a...b])) }
         }
         let run = SavedRun(id: "r\(Int(cut.start * 1000))", day: Self.day(), courseId: c.id, fixes: pass.fixes, car: slice,
-                           start: cut.start, finish: cut.finish, gpsName: gps.name, cameraStart: cameraStart, cameraStop: cameraStop)
+                           start: cut.start, finish: cut.finish, gpsName: gps.name, cameraStart: cameraStart, cameraStop: cameraStop,
+                           cues: cuesGiven.isEmpty ? nil : cuesGiven)
+        cuesGiven = []
         runs.append(run)
         scout = nil
         save(run)
@@ -354,6 +413,7 @@ final class TrackSession: ObservableObject {
         runs = []
         selected = nil
         report = nil
+        setPlan(nil)
         archiveCourse()
     }
     /// The cones and lines stay on the phone with the runs, under the course's name.
@@ -391,14 +451,24 @@ final class TrackSession: ObservableObject {
         refreshReport()
     }
 
+    private func setPlan(_ p: CuePlan?) {
+        // A cue turned off for this corner stays off only as long as it is the same cue.
+        cuesMuted.formIntersection(p?.cues.map(\.id) ?? [])
+        cuePlan = p
+    }
+
     func refreshReport() {
         reportTask?.cancel()
-        guard let id = selected ?? runs.last?.id else { report = nil; return }
+        guard let id = selected ?? runs.last?.id else { report = nil; setPlan(nil); return }
+        let latest = runs.last { !$0.skip }?.id
         let all = runs
         thinking = true
         reportTask = Task { [weak self] in
             let r = await CoachEngine.report(runs: all, focus: id)
+            var plan = r?.cuePlan
+            if let latest, latest != id { plan = await CoachEngine.report(runs: all, focus: latest)?.cuePlan }
             guard let self, !Task.isCancelled else { return }
+            self.setPlan(plan)
             self.report = r
             self.thinking = false
         }

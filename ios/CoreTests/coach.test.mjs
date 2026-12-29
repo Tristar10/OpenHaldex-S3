@@ -23,3 +23,26 @@ test('example runs give a report the app can show', () => {
   assert.equal(runs.filter(run => JSON.parse(js.coachReport(text, run.id)).isBest).length, 1);
   assert.ok(JSON.parse(js.coachReport(text, 'nope')).error);
 });
+
+test('cues for the next run', () => {
+  const js = vm.createContext({});
+  for (const f of ['coach.js', 'coach-bridge.js']) vm.runInContext(fs.readFileSync(new URL('../OpenHaldex/Track/' + f, import.meta.url), 'utf8'), js);
+  // CUE_RUNS: other runs in the same form, to print what they would give.
+  const text = fs.readFileSync(process.env.CUE_RUNS || process.env.TRACK_OUT + '/example.json', 'utf8'), runs = JSON.parse(text);
+  let any = 0;
+  for (const run of runs) {
+    const r = JSON.parse(js.coachReport(text, run.id)), p = r.cuePlan;
+    assert.ok(p.x.length === p.y.length && p.x.length === p.t.length && p.x.length === p.v.length);
+    assert.ok(p.cues.length <= 3);
+    p.cues.forEach((c, i) => {
+      assert.ok(['brake', 'wait', 'release', 'gas'].includes(c.action) && Number.isInteger(c.at) && c.at > 0 && c.at < p.x.length && c.loss >= 0.1 && c.why);
+      assert.equal(c.action === 'wait', c.until > c.at && c.until <= c.at + 15);
+      if (i) assert.ok(p.t[c.at] - p.t[p.cues[i - 1].at] > 2.5);
+    });
+    any += p.cues.length;
+    if (process.env.CUE_RUNS) console.log(run.id, run.time, r.isBest, p.cues.map(c => `corner ${c.corner} ${c.action} ${c.at}m${c.until ? '-' + c.until : ''} -${c.loss}s: ${c.why}`), r.plan.map(q => `${q.corner} ${q.title} ${q.loss}`));
+    if (process.env.CUE_OUT) fs.writeFileSync(`${process.env.CUE_OUT}/${run.id}.cues.json`, JSON.stringify(p));
+  }
+  assert.ok(any > 0);
+  assert.equal(JSON.parse(js.coachReport(JSON.stringify([runs[0]]), runs[0].id)).cuePlan, null);
+});

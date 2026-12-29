@@ -37,7 +37,7 @@ struct TrackView: View {
                 }
             }
             if let run = focus { result(run) }
-            if !session.runs.isEmpty { runList }
+            if !session.runs.isEmpty { CueSection(session: session); runList }
             if session.runs.isEmpty, !session.example { walkSection }
             if !session.runs.isEmpty || session.course != nil { courseLines }
             if session.runs.isEmpty, !session.active {

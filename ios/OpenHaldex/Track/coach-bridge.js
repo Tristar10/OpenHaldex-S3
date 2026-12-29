@@ -20,5 +20,48 @@ globalThis.coachReport = function (runsJson, focusId) {
       from: Math.floor(s.a / step), to: Math.ceil(s.b / step), at: r2(on.t[s.a]),
     })),
     path: { x: pick(on.x), y: pick(on.y), lat: res.ref.o.lat, lon: res.ref.o.lon },
+    cuePlan: res.first ? null : {
+      lat: res.ref.o.lat, lon: res.ref.o.lon, x: res.ref.x.map(r2), y: res.ref.y.map(r2),
+      t: on.t.map(v => +v.toFixed(3)), v: on.v.map(r2), cues: cuesFor(res, focusId),
+    },
   });
 };
+
+// At most three cues for the next run: where this run lost the most time to the
+// best go at a section, if there is one thing to do with a pedal at one spot.
+// Distances are metres along res.ref, which has a point every metre.
+function cuesFor(res, focusId) {
+  const on = res.on.get(focusId), found = new Map();
+  if (res.first) return [];
+  for (const s of res.sections) {
+    if (!s.d || s.d.time < 0.1) continue;
+    // A slow way in is made at the exit of the section before.
+    const r = s.blame ? res.sections[s.blame - 1] : s, kind = s.blame ? 'exit' : s.d.kind;
+    const c = r.me && cueOf(r, kind, res.on.get(r.bestRun));
+    if (!c) continue;
+    const old = found.get(r.n), loss = s.d.time + (old ? old.loss : 0);
+    if (!old || s.d.time > old.own) found.set(r.n, { ...c, corner: r.n, loss, own: s.d.time, why: Coach.advice({ sec: s.blame ? s.n : r.n, kind: s.d.kind }, res).why });
+    else old.loss = loss;
+  }
+  const out = [];
+  for (const c of [...found.values()].sort((a, b) => b.loss - a.loss)) {
+    // Two cues close together are one too many. In the first two seconds there is the launch.
+    if (out.length < 3 && on.t[c.at] > 2 && out.every(o => Math.abs(on.t[o.at] - on.t[c.at]) > 2.5)) out.push(c);
+  }
+  return out.map(({ own, loss, ...c }) => ({ ...c, loss: +loss.toFixed(2) })).sort((a, b) => a.at - b.at);
+}
+function cueOf(r, kind, best) {
+  const b = r.best, m = r.me;
+  // Braked too late or came in too fast: where the best go braked.
+  if (kind === 'hot' && b.brake != null) return { action: 'brake', at: b.brake };
+  // Braked too early: from there until where the best go braked, but never more than 15 m.
+  if (kind === 'early') return { action: 'wait', at: m.brake, until: Math.min(b.brake, m.brake + 15) };
+  if (kind === 'slow' && m.brake != null) {
+    let i = b.sMin;
+    while (i > r.a && best.ax[i] > -0.2) i--;
+    // The best go hardly braked: right after the brake went on.
+    return { action: 'release', at: Math.max(i > r.a ? i : m.brake, m.brake) };
+  }
+  if (kind === 'exit' && b.power != null && m.power != null && m.power - b.power > 2) return { action: 'gas', at: b.power };
+  return null;  // Nothing a tone could say: it stays on the page.
+}

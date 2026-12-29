@@ -440,6 +440,90 @@ final class WalkTests: XCTestCase {
     }
 }
 
+final class CueTests: XCTestCase {
+    /// A plan along a drive, as coach-bridge.js would make it from the same drive.
+    static func plan(_ f: [GPSFix], _ cues: [Cue]) -> CuePlan {
+        let g = Gate(lat: f[0].lat, lon: f[0].lon, heading: 0)
+        var s = [0.0]
+        for i in f.indices.dropFirst() { s.append(s[i - 1] + CourseWalk.metres(f[i - 1].lat, f[i - 1].lon, f[i].lat, f[i].lon).far) }
+        let grid = (0...Int(s.last!)).map(Double.init), p = f.map { g.position($0) }
+        return CuePlan(lat: f[0].lat, lon: f[0].lon, x: SavedRun.interp(grid, s, p.map(\.across)), y: SavedRun.interp(grid, s, p.map(\.along)),
+                       t: SavedRun.interp(grid, s, f.map { $0.time - f[0].time }), v: SavedRun.interp(grid, s, f.map(\.speed)), cues: cues)
+    }
+    func cue(_ corner: Int, _ a: CueAction, _ at: Double, until: Double? = nil) -> Cue { Cue(corner: corner, action: a, at: at, until: until, loss: 0.2, why: "") }
+
+    func testCuesComeOnTimeAndOnce() throws {
+        let f = SampleDrive.fixes(from: 1000).filter { $0.time >= 1005 && $0.time <= 1030 }
+        let cues = [cue(1, .wait, 80, until: 90), cue(2, .gas, 160), cue(3, .brake, 250)], p = Self.plan(f, cues)
+        var tr = CueTracker(plan: p, cues: cues, lead: 1.5), got: [(Double, CueTracker.Due)] = []
+        for x in f { if let d = tr.push(x) { got.append((x.time - f[0].time, d)) } }
+        XCTAssertEqual(got.map(\.1.cue), cues)
+        for (t, d) in got {
+            XCTAssertEqual(p.t[Int(d.cue.at)] - t, 1.5, accuracy: 0.1)
+            XCTAssertEqual(d.ahead, 1.5, accuracy: 0.1)
+        }
+        XCTAssertEqual(got[0].1.seconds, 1.5 + p.t[90] - p.t[80], accuracy: 0.1)
+        XCTAssertEqual(got[1].1.seconds, 1.2)
+        // 15 % slower than last time: still about 1.5 s ahead.
+        tr = CueTracker(plan: p, cues: cues, lead: 1.5)
+        for x in f {
+            var y = x
+            y.time = f[0].time + (x.time - f[0].time) * 1.15
+            y.speed /= 1.15
+            if let d = tr.push(y) { XCTAssertEqual(p.t[Int(d.cue.at)] * 1.15 - (y.time - f[0].time), 1.5, accuracy: 0.12) }
+        }
+    }
+
+    func testNoCueOffCourseOrTooLate() {
+        let f = SampleDrive.fixes(from: 1000).filter { $0.time >= 1005 && $0.time <= 1030 }
+        let cues = [cue(1, .brake, 80), cue(2, .gas, 200)], p = Self.plan(f, cues)
+        func ids(_ g: [GPSFix]) -> [Int] {
+            var tr = CueTracker(plan: p, cues: cues, lead: 1.5)
+            return g.compactMap { tr.push($0)?.cue.corner }
+        }
+        // 20 m beside the course all the way.
+        XCTAssertEqual(ids(f.map { var x = $0; x.lat += 30 / 111_195; x.lon += 30 / 96_000; return x }), [])
+        // Reception gone from before the first cue until just past it: only the second one.
+        let t = p.t[80] + f[0].time
+        XCTAssertEqual(ids(f.filter { $0.time < t - 1.7 || $0.time > t - 0.2 }), [2])
+        XCTAssertEqual(ids([]), [])
+    }
+
+    func testTonesAreShortAndDifferent() {
+        for a in CueAction.allCases {
+            let s = CueTone.samples(a), w = CueTone.wav(a)
+            XCTAssertLessThan(Double(s.count) / CueTone.rate, 0.6)
+            XCTAssertGreaterThan(s.map { abs(Int($0)) }.max()!, 20000)
+            XCTAssertEqual(s.first, 0)
+            XCTAssertLessThan(abs(Int(s.last!)), 1500)
+            XCTAssertEqual(w.count, 44 + 2 * s.count)
+        }
+        XCTAssertEqual(Set(CueAction.allCases.map(CueTone.wav)).count, 4)
+    }
+
+    /// Each real run with the cues that coach.test.mjs made from the run before it (CUE_OUT).
+    func testReplayRealRuns() throws {
+        guard let dir = ProcessInfo.processInfo.environment["CUE_DIR"] else { throw XCTSkip("CUE_DIR not set") }
+        let data = try Data(contentsOf: URL(fileURLWithPath: dir + ".json"))
+        let runs = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        for (prev, run) in zip(runs, runs.dropFirst()) {
+            let ch = run["ch"] as! [String: [Double]], id = prev["id"] as! String
+            let p = try JSONDecoder().decode(CuePlan.self, from: Data(contentsOf: URL(fileURLWithPath: "\(dir)/\(id).cues.json")))
+            var tr = CueTracker(plan: p, cues: p.cues, lead: 1.5), fired: [(Double, CueTracker.Due)] = [], g = Gate(lat: p.lat, lon: p.lon, heading: 0)
+            g.halfWidth = 0
+            let f = ch["v"]!.indices.map { GPSFix(time: Double($0) / 20, lat: ch["lat"]![$0], lon: ch["lon"]![$0], speed: ch["v"]![$0], heading: 0, hAcc: 1, sats: 20, good: true) }
+            for x in f { if let d = tr.push(x) { fired.append((x.time, d)) } }
+            for (t, d) in fired {
+                let i = Int(d.cue.at), near = f.filter { $0.time > t - 1 && $0.time < t + 5 }
+                    .min { let a = g.position($0), b = g.position($1); return hypot(a.across - p.x[i], a.along - p.y[i]) < hypot(b.across - p.x[i], b.along - p.y[i]) }!
+                print(String(format: "CUE corner %d %@ at %.0f m: %.2f s before the spot", d.cue.corner, d.cue.action.rawValue, d.cue.at, near.time - t))
+                XCTAssertEqual(near.time - t, 1.5, accuracy: 0.4)
+            }
+            print("CUE planned \(p.cues.count) given \(fired.count)")
+        }
+    }
+}
+
 /// Replays real RaceChrono exports if TRACK_CSV_DIR points at a folder of them, and
 /// compares this code's times with RaceChrono's. Nobody's GPS tracks live in this repo.
 final class RealRunTests: XCTestCase {
