@@ -3,8 +3,8 @@ import Foundation
 
 /// Bluetooth remote for a DJI Osmo Action 4, 5 Pro or 6, using DJI's own remote
 /// protocol (DJIRemote). Starts and stops recording, in video mode; it never
-/// touches other settings or files. It doesn't use DJI's sleep command, because an iPhone
-/// can't wake the camera again (docs/TRACK.md).
+/// touches other settings or files. Puts the camera to sleep, but an iPhone can't
+/// wake it again by itself: see OsmoWaker.
 @MainActor
 final class OsmoLink: NSObject, ObservableObject {
     enum LinkState: Equatable {
@@ -28,6 +28,16 @@ final class OsmoLink: NSObject, ObservableObject {
     @Published private(set) var mode = ""
     @Published private(set) var status: DJIRemote.Status?
     @Published private(set) var problem: String?
+    /// Sent to sleep by us and not heard from since, also by an earlier session.
+    @Published private(set) var asleep = UserDefaults.standard.bool(forKey: "osmoAsleep") {
+        didSet {
+            guard asleep != oldValue else { return }
+            UserDefaults.standard.set(asleep, forKey: "osmoAsleep")
+            LinkLog.shared.add("remote", asleep ? "asleep" : "awake")
+        }
+    }
+    private var sleptAt = Date.distantPast
+    private var sleepAnswer: (seq: UInt16, ok: Bool?)?
 
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
@@ -70,7 +80,7 @@ final class OsmoLink: NSObject, ObservableObject {
     func retry() { stop(); start() }
 
     func record(_ on: Bool) {
-        guard state == .ready else { return }
+        guard state == .ready, !asleep else { return }
         problem = nil
         if on, status?.cantFilm == true {
             // In photo mode it would take a photo. The command follows once it is in video mode (see
@@ -83,6 +93,64 @@ final class OsmoLink: NSObject, ObservableObject {
         pending = (nextSeq(), on, Date(), 1)
         LinkLog.shared.add("remote", on ? "-> record" : "-> stop")
         send(DJIRemote.record(on, seq: pending!.seq))
+    }
+
+    // MARK: Sleep
+
+    /// Puts the camera to sleep and keeps the Bluetooth connection, over which it reports that
+    /// it is awake again. False when it didn't agree.
+    func sleep() async -> Bool {
+        guard state == .ready, !recording, !asleep else { return false }
+        let n = nextSeq()
+        sleepAnswer = (n, nil)
+        defer { sleepAnswer = nil }
+        LinkLog.shared.add("remote", "-> sleep")
+        send(DJIRemote.sleep(seq: n))
+        // Nothing else may be sent once it sleeps (DJI).
+        loop?.cancel()
+        guard await wait(4, for: { sleepAnswer?.ok != nil || state != .ready }), sleepAnswer?.ok == true else {
+            if state == .ready { keepAsking() }
+            return false
+        }
+        sleptAt = Date()
+        asleep = true
+        return true
+    }
+
+    /// What DJI's app does to wake an Osmo Nano (Osmosis), over the connection we have and then over
+    /// a new one. Up to 70 s. It does nothing on an Action 5 Pro; not known for an Action 6.
+    func wakeByFileLink() async -> Bool {
+        if state == .ready {
+            LinkLog.shared.add("remote", "-> file link's wake message")
+            for (f, ms) in [(DJIPairing.open, 200), (DJIPairing.pair(identity: OsmoKeys.identity), 600), (DJIPairing.wake, 500),
+                            (DJIPairing.keepAlive, 1000), (DJIPairing.wake, 500), (DJIPairing.keepAlive, 1000)] {
+                guard let p = peripheral, let w = writer else { break }
+                p.writeValue(Data(Duml.encode(f)), for: w, type: .withoutResponse)
+                if await wait(Double(ms) / 1000, for: { !asleep }) { return true }
+            }
+            if await wait(6, for: { !asleep }) { return true }
+            guard !Task.isCancelled else { return false }
+        }
+        stop()
+        // A sleeping camera may answer rarely, so this waits long.
+        let keys = OsmoKeys()
+        _ = await wait(45) { keys.woken }
+        LinkLog.shared.add("camera", keys.woken ? "wake message sent" : "no connection in 45 s")
+        if keys.woken { _ = await wait(2) { false } }
+        keys.close()
+        guard !Task.isCancelled else { return false }
+        start()
+        return await wait(keys.woken ? 15 : 5) { !asleep }
+    }
+
+    /// Looks every 0.1 s. False when time is up or the task was cancelled.
+    func wait(_ seconds: Double, for done: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while !done() {
+            if Date() > end { return false }
+            do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return false }
+        }
+        return true
     }
 
     private func clear() {
@@ -165,8 +233,11 @@ final class OsmoLink: NSObject, ObservableObject {
             guard v == .approved else { state = .rejected; problem = "The camera refused. Tap Retry and accept on its screen."; return }
             send(DJIRemote.acceptVerdict(deviceId: identity.id, seq: f.seq))
             state = .ready
+            asleep = false
             if let p = peripheral { UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.savedKey) }
             send(DJIRemote.subscribe(seq: nextSeq()))
+        } else if f.set == 0x00, f.id == 0x1A, f.isResponse, let a = sleepAnswer, f.seq == a.seq {
+            sleepAnswer = (a.seq, f.payload.first == 0)
         } else if f.set == 0x1D, f.id == 0x03, f.isResponse, let p = pending, f.seq == p.seq {
             pending = nil
             if f.payload.first == 0 {
@@ -178,6 +249,8 @@ final class OsmoLink: NSObject, ObservableObject {
         } else if let s = DJIRemote.status(f) {
             lastStatus = Date()
             status = s
+            // While falling asleep it still sends a few.
+            if asleep, !s.asleep, -sleptAt.timeIntervalSinceNow > 3 { asleep = false; keepAsking() }
             recording = s.recording
             if !s.cantFilm, let p = pending, p.on, p.tries == 0 {
                 pending = (p.seq, true, Date(), 1)
@@ -247,8 +320,9 @@ extension OsmoLink: CBPeripheralDelegate {
     }
     nonisolated func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         MainActor.assumeIsolated {
-            guard p === self.peripheral, let d = c.value, let f = DJIRemote.decode([UInt8](d)) else { return }
-            self.received(f)
+            guard p === self.peripheral, let d = c.value else { return }
+            if let f = DJIRemote.decode([UInt8](d)) { self.received(f) }
+            else if self.asleep { LinkLog.shared.add("remote", "<- other " + LinkLog.hex([UInt8](d))) }
         }
     }
 }

@@ -99,11 +99,16 @@ clip from the phone, never from the camera. The log it can share has every messa
 - There is no known command that turns the camera's Wi-Fi off. As soon as the last file is here the app closes
   the file link, the UDP link and Bluetooth. An Action 5 then puts its Wi-Fi to sleep (Osmosis). On the first
   try with a real Action 6 the phone stayed connected.
-- DJI's sleep command works on a real Action 6: the phone was off its Wi-Fi 12 s later. Waking didn't: the app
-  had closed Bluetooth, and a sleeping Action 6 didn't take a new connection for 40 s. DJI's remotes wake it
-  with a broadcast that iOS can't send ("WKP" and the camera's address); an ESP32 can. DJI also says the
-  connection stays up during sleep. It did, but the power command and a button press over it got no answer
-  either. So the app never uses sleep. The code of these tries is in commit 76286bb.
+- Sleep and wake: DJI's sleep command works on a real Action 6, and the phone was off its Wi-Fi 12 s later. An
+  iPhone alone couldn't wake it. The camera listens for a broadcast ("WKP" and its own address) from a fixed
+  Bluetooth address, and iOS can send neither. The same was found on an Action 5 Pro, where an ESP32 did wake it
+  (github.com/retweakeverything/osmo-action-remote, docs/PROTOCOL.md; camera firmware 01.04.08.10 or later).
+  So the app asks TT-Engine (firmware 0.1.38, `src/osmo_wake.cpp`) to send it.
+- **Test sleep and wake** on the test page tries the iPhone's last idea (the wake message for an Osmo Nano) and
+  then the board. Only once one of them has worked does a session let the camera sleep: 20 s after the car
+  stopped with the run's videos on the phone. It is woken when the car moves, or after 25 minutes, because DJI
+  allows 30. TT-Engine sleeps too with the ignition off, so the wake comes when the car is on again. If the
+  camera stays asleep, the page says to tap its screen.
 - The camera can stay awake between runs: on the camera's Wi-Fi, every app was online over mobile data (checked right
   after a download on iOS, with Apple's own test page).
 - The camera's own storage is asked first, or the card if the last clip was on it. The other one is only
@@ -151,5 +156,5 @@ After adding files: `cd ios && xcodegen generate`.
 - Real Osmo Action 6 and iPhone 15 Pro Max: recording, stopping, the small copy and the full file work
   (41 MB in under 1 s, 15 s from stop to the full file), and
   sleep works. Nothing to tap once the phone had been accepted and had joined the Wi-Fi before.
-- An iPhone can't wake a sleeping Action 6.
+- Not tried yet on a real Action 6: waking it with TT-Engine's broadcast.
 - Not tried yet: a real Dragy, TT-Engine's fast feed in this app, a real event.

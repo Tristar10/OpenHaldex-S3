@@ -23,6 +23,8 @@ final class TrackSession: ObservableObject {
     private var standing: Double?
     /// Get the camera's full files too, after the small copies.
     @AppStorage("trackFullVideo") var fullQuality = true
+    /// Let the camera sleep between runs, once the test page has shown that it can be woken.
+    @AppStorage("trackCameraSleep") var cameraSleeps = true
     /// Off until asked for: the rules on cues during a run are not clear.
     @AppStorage("trackCues") private(set) var cuesOn = false
     /// From the last run, whichever run is on screen.
@@ -41,7 +43,7 @@ final class TrackSession: ObservableObject {
     private var tracker: CueTracker?
     private var cuesGiven: [Cue] = []
     private var cueOff: Task<Void, Never>?
-    private weak var engine: EngineLink?
+    private(set) weak var engine: EngineLink?
     private var detector = RunDetector()
     /// Looks for the first run without the walked lines, in case they are off.
     private var scout: RunDetector?
@@ -58,6 +60,13 @@ final class TrackSession: ObservableObject {
     @Published private(set) var filming = false
     private var cameraStart: Double?
     private var cameraStop: Double?
+    /// Sending the camera to sleep, or waking it.
+    private var cameraRest: Task<Void, Never>?
+    /// The run after which the camera slept last. Once per run is enough.
+    private var restedAfter: String?
+    private var sleptSince = Date.distantPast
+    private var wantAwake = false
+    private var newest: GPSFix?
     private var raw: FileHandle?
     private var rawBuffer = ""
     private var ticker: Task<Void, Never>?
@@ -92,6 +101,9 @@ final class TrackSession: ObservableObject {
         cameraStart = nil
         cameraStop = nil
         openRaw()
+        newest = nil
+        // Asleep since an earlier session.
+        wantAwake = camera.asleep
         gps.start()
         if autoCamera { camera.start() }
         if cuesOn { sound.prepare() }
@@ -114,6 +126,7 @@ final class TrackSession: ObservableObject {
         endCues()
         sound.stop()
         ticker?.cancel()
+        cameraRest?.cancel()
         if cameraByUs { camera.record(false); cameraByUs = false }
         engine?.setFastData(false)
         gps.stop()
@@ -146,7 +159,40 @@ final class TrackSession: ObservableObject {
         // Refused, or the connection dropped: let the next position ask again.
         cameraSilent = cameraByUs && camera.state == .ready && !camera.recording ? cameraSilent + 1 : 0
         if cameraSilent >= 6 { cameraByUs = false; cameraSilent = 0 }
+        restCamera()
     }
+
+    /// Sleep after a run's clips are here, awake again as soon as the car moves. Only with a way to
+    /// wake it that worked in the test: a camera that stays asleep misses the next run.
+    private func restCamera() {
+        guard autoCamera, !cameraLent, cameraRest == nil, let way = OsmoWaker.proven else { return }
+        let reachable = way == .phone || engine?.apiReady == true
+        if camera.asleep {
+            // DJI: a camera can't be woken after more than 30 minutes. Then it may sleep again.
+            if -sleptSince.timeIntervalSinceNow > 25 * 60 { wantAwake = true; restedAfter = nil }
+            if filming || onCourse || !cameraSleeps { wantAwake = true }
+            guard wantAwake, reachable else { return }
+            cameraRest = Task { [weak self] in
+                guard let self else { return }
+                let ok = await OsmoWaker.wake(self.camera, by: way, board: self.engine)
+                if !ok, !Task.isCancelled { self.message = Self.stillAsleep }
+                self.cameraRest = nil
+            }
+            return
+        }
+        wantAwake = false
+        if message == Self.stillAsleep { message = nil }
+        guard cameraSleeps, reachable, camera.state == .ready, !camera.recording, !cameraByUs, !filming, !onCourse, !clips.busy,
+              let run = runs.last, run.id != restedAfter, run.clip != nil, !fullQuality || fullVideo(run) != nil,
+              let f = newest, let s = standing, f.time - s > 20, now - f.time < 3 else { return }
+        restedAfter = run.id
+        cameraRest = Task { [weak self] in
+            guard let self else { return }
+            if await self.camera.sleep() { self.sleptSince = Date() }
+            self.cameraRest = nil
+        }
+    }
+    private static let stillAsleep = "The Osmo is asleep and doesn't wake up. Tap its screen."
 
     // MARK: Data in
 
@@ -170,7 +216,9 @@ final class TrackSession: ObservableObject {
         sync.fix(gpsTime: f.time, arrival: arrival)
         rawBuffer += String(format: "G,%.3f,%.7f,%.7f,%.3f,%.2f,%.2f,%d,%d\n", f.time, f.lat, f.lon, f.speed, f.heading, f.hAcc, f.sats, f.good ? 1 : 0)
 
+        if f.good { newest = f }
         if f.good, f.speed > 3 { inCar = true }
+        if camera.asleep, f.good, f.speed > 1.5 { wantAwake = true }
         // Leaving grid ends a download, so that the remote is back long before the start.
         if f.good, f.speed > 2 {
             if let s = standing, f.time - s > 15 { clips.cancel() }
@@ -333,10 +381,10 @@ final class TrackSession: ObservableObject {
         guard let r = runs.first(where: { $0.id == id }), let clip = r.clip, let a = r.cameraStart else { return }
         fetch([.init(run: id, started: a, seconds: 0, newest: false, full: clip)], joinWithin: 300)
     }
-    var canGetClips: Bool { !example && !onCourse && !cameraByUs && !cameraLent && !clips.busy && !camera.recording }
+    var canGetClips: Bool { !example && !onCourse && !cameraByUs && !cameraLent && !clips.busy && !camera.recording && !camera.asleep }
 
     private func fetch(_ wants: [ClipFetcher.Want], joinWithin: Double) {
-        guard !wants.isEmpty, !example, !onCourse, !cameraByUs, !cameraLent, !clips.busy else { return }
+        guard !wants.isEmpty, !example, !onCourse, !cameraByUs, !cameraLent, !clips.busy, !camera.asleep, cameraRest == nil else { return }
         camera.stop()
         UIApplication.shared.isIdleTimerDisabled = true
         clips.start(wants, taken: Set(runs.compactMap(\.clip)), joinWithin: joinWithin) { [weak self] id, clip, file, full in

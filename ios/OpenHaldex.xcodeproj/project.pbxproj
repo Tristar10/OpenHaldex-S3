@@ -24,6 +24,7 @@
 		38A41DAFD3E04E49068EDFF8 /* DJIMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A2E2D9C70FAB0EB1AFFD27 /* DJIMedia.swift */; };
 		39A0501E8D642B4B51BE9720 /* CarSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07A7B8ACCD31EEB367AFCF8 /* CarSample.swift */; };
 		42EA109682B74C495BD5DB34 /* BootsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9F05D36C8D8E4F795B8C48 /* BootsView.swift */; };
+		44088211BE809F931223281A /* OsmoWaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533300782DD3646E1345F668 /* OsmoWaker.swift */; };
 		5558A0EF921E531EE87733B0 /* ModesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37D1E309CE8A49ED7D4F6747 /* ModesView.swift */; };
 		58CF978B56DBB61F9B96F67C /* SampleDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0062AAC7FC89966B8CBB4D69 /* SampleDrive.swift */; };
 		5984AF4BDE17811D0CB1D5B5 /* GPSFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6537A0C757DCF76B05CF0F21 /* GPSFix.swift */; };
@@ -85,6 +86,7 @@
 		349E0C739FC7DAFE7ADDB626 /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
 		37D1E309CE8A49ED7D4F6747 /* ModesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModesView.swift; sourceTree = "<group>"; };
 		49D21AB5B7A087A29E5EFF95 /* RunVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunVideo.swift; sourceTree = "<group>"; };
+		533300782DD3646E1345F668 /* OsmoWaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OsmoWaker.swift; sourceTree = "<group>"; };
 		593E0DBFDD24BD8213FAC4A1 /* gen5-mwb.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "gen5-mwb.json"; sourceTree = "<group>"; };
 		5E22EA95A0B10C42AAA04E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		625A3939934C07E954935687 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
@@ -145,6 +147,7 @@
 				EDABE37D5A5928EF9FADBD5F /* CueView.swift */,
 				2C424ECE410A069387634981 /* GpsLink.swift */,
 				B1D34A17FCFD4F1D4DC51EDC /* OsmoLink.swift */,
+				533300782DD3646E1345F668 /* OsmoWaker.swift */,
 				CC9524F9DC29E4874B124912 /* OverlayExport.swift */,
 				9550618ECAF1E5AD84589DEA /* OverlayPainter.swift */,
 				49D21AB5B7A087A29E5EFF95 /* RunVideo.swift */,
@@ -340,6 +343,7 @@
 				67EBBAB333255824A6968745 /* MoreView.swift in Sources */,
 				E689BE582F011E9B7394DE06 /* OpenHaldexApp.swift in Sources */,
 				1BDE3980879B28C8EAA75C76 /* OsmoLink.swift in Sources */,
+				44088211BE809F931223281A /* OsmoWaker.swift in Sources */,
 				0EBB9A05222DCD01C380CEE0 /* Overlay.swift in Sources */,
 				AF196981214D6D365341C5D3 /* OverlayExport.swift in Sources */,
 				D0EF218994F99F31C59AC2D9 /* OverlayPainter.swift in Sources */,

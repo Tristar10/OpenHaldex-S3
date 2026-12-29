@@ -69,6 +69,9 @@ enum DJIRemote {
     static func record(_ on: Bool, seq: UInt16) -> Frame {
         Frame(set: 0x1D, id: 0x03, type: mayAnswer, seq: seq, payload: [0, 0, 0xFF, 0x33, on ? 0 : 1, 0, 0, 0, 0])
     }
+    /// Sleep is what a long press on the camera's power button does. The camera answers nothing
+    /// after it, not even "normal" (0): only DJI's wake broadcast ends it.
+    static func sleep(seq: UInt16) -> Frame { Frame(set: 0x00, id: 0x1A, type: mustAnswer, seq: seq, payload: [3]) }
     /// To normal video. The reserved bytes are the ones in DJI's example.
     static func videoMode(seq: UInt16) -> Frame {
         Frame(set: 0x1D, id: 0x04, type: mayAnswer, seq: seq, payload: [0, 0, 0x33, 0xFF, 1, 1, 0x47, 0x39, 0x36])

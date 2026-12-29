@@ -70,7 +70,8 @@ struct TrackView: View {
                 Text(clips.busy ? "sending videos" : cameraText).foregroundStyle(.secondary).monospacedDigit()
             }
             if let p = camera.problem { Text(p).font(.footnote).foregroundStyle(.yellow) }
-            if camera.state == .ready {
+            if OsmoWaker.proven != nil { Toggle("Sleep between runs", isOn: $session.cameraSleeps) }
+            if camera.asleep { EmptyView() } else if camera.state == .ready {
                 Button(camera.recording ? "Stop recording" : "Test recording") { camera.record(!camera.recording) }
             } else if camera.state == .rejected || camera.state == .approve {
                 Button("Retry") { camera.retry() }
@@ -83,7 +84,7 @@ struct TrackView: View {
         VStack(spacing: 4) {
             Label(camera.recording ? "RECORDING" : "NOT RECORDING", systemImage: camera.recording ? "record.circle" : "exclamationmark.triangle.fill")
                 .font(.system(size: 34, weight: .black, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5)
-            if !camera.recording { Text(camera.problem ?? (camera.state == .ready ? "Starting the camera" : "The camera isn't connected")).font(.callout.bold()) }
+            if !camera.recording { Text(camera.asleep ? "The Osmo is asleep. Tap its screen." : camera.problem ?? (camera.state == .ready ? "Starting the camera" : "The camera isn't connected")).font(.callout.bold()) }
         }
         .frame(maxWidth: .infinity).padding(.vertical, 14)
         .foregroundStyle(camera.recording ? .white : .black)
@@ -103,6 +104,7 @@ struct TrackView: View {
     }
 
     private var cameraText: String {
+        if camera.asleep { return "asleep" }
         switch camera.state {
         case .off: return "Bluetooth off"
         case .scanning: return "searching, is it on?"
