@@ -114,6 +114,8 @@ struct WalkView: View {
     var body: some View {
         ThemedList {
             Section {
+                // On top: below the buttons it is behind the tab bar.
+                if let m = walk.message { Text(m).font(.callout).foregroundStyle(.yellow) }
                 switch walk.stage {
                 case .off:
                     big(session.course?.walk == nil ? "Record course" : "Record again", "record.circle") { walk.begin() }
@@ -140,7 +142,6 @@ struct WalkView: View {
                     }
                     big("I'm at the finish", "flag.checkered") { walk.atFinish() }
                 }
-                if let m = walk.message { Text(m).font(.callout).foregroundStyle(.yellow) }
                 if walk.stage != .off { Button("Stop without saving", role: .destructive) { walk.cancel() } }
             } footer: { Text(help) }
 
