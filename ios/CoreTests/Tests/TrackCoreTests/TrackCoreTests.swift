@@ -317,6 +317,30 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(w.drift!, 0, accuracy: 0.001)
     }
 
+    func testStagingIsSeparateFromTheStartLine() throws {
+        // Stands for 2 s, then 4 m/s2 to a line 12 m on.
+        let deg = 6371000 * Double.pi / 180
+        func run(_ v0: Double) -> SavedRun {
+            let f = (0...300).map { i -> GPSFix in
+                let t = max(0, Double(i) / 25 - 2)
+                return GPSFix(time: Double(i) / 25, lat: 30 + (v0 * t + 2 * t * t) / deg, lon: -95, speed: v0 + 4 * t, heading: 0, hAcc: 1, sats: 20, good: true)
+            }
+            return SavedRun(id: "r", day: "", courseId: "w", fixes: f, car: [:], start: 2 + 6.0.squareRoot(), finish: 12)
+        }
+        let g = try XCTUnwrap(run(0).staging)
+        XCTAssertEqual(g.metres, 12, accuracy: 0.5)
+        XCTAssertEqual(g.seconds, 6.0.squareRoot(), accuracy: 0.15)
+        XCTAssertEqual(g.speed, 9.8, accuracy: 0.2)
+        XCTAssertEqual((g.spot.lat - 30) * deg, 0, accuracy: 0.1)
+        XCTAssertNil(run(3).staging)
+        // The detector keeps the standstill with the run.
+        let f = SampleDrive.fixes(from: 1000)
+        var d = RunDetector(), done: Pass?
+        for x in f { if case .finished(let q)? = d.push(x) { done = q } }
+        let p = try XCTUnwrap(done), c = try XCTUnwrap(CourseBuilder.guess(from: p, id: "c")), cut = try XCTUnwrap(CourseBuilder.cut(p, c))
+        XCTAssertNotNil(SavedRun(id: "r", day: "", courseId: "c", fixes: p.fixes, car: [:], start: cut.start, finish: cut.finish).staging)
+    }
+
     func testSpacingShowsASlalomGettingTighter() {
         let deg = 6371000 * Double.pi / 180
         func spacings(_ at: [(Double, Double)]) -> [WalkedPath.Spacing?] {

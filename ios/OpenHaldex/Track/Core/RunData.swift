@@ -25,6 +25,23 @@ struct SavedRun: Codable, Identifiable {
 
     var time: Double { finish - start }
 
+    /// Where the car stood before it drove to the start line. The clock starts at the line,
+    /// so this is not part of the run's time.
+    struct Staging: Equatable {
+        var spot: GPSFix
+        /// Metres and seconds from there to the line, and the speed at the line in m/s.
+        var metres: Double, seconds: Double, speed: Double
+    }
+    /// nil if the car didn't stop, or stopped too far away for it to be the staging spot.
+    var staging: Staging? {
+        guard let line = fixes.firstIndex(where: { $0.time >= start }), line > 0,
+              let i = fixes[..<line].lastIndex(where: { $0.speed < 0.5 }) else { return nil }
+        var far = 0.0
+        for k in i..<line { far += CourseWalk.metres(fixes[k].lat, fixes[k].lon, fixes[k + 1].lat, fixes[k + 1].lon).far }
+        guard far < 60 else { return nil }
+        return Staging(spot: fixes[i], metres: far, seconds: start - fixes[i].time, speed: fixes[line].speed)
+    }
+
     /// The receiver sits in the middle of the car: half the width of an Audi TT.
     static let halfCar = 0.92
     /// Metres from the middle of the car to a cone at the closest moment of the run.

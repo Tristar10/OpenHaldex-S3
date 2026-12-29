@@ -135,6 +135,12 @@ struct TrackView: View {
         } header: {
             SectionTitle("Run \((session.runs.firstIndex { $0.id == run.id } ?? 0) + 1)").textCase(nil)
         }
+        if let g = run.staging {
+            ThemedSection("Launch") {
+                ValueRow("Staging to start line", "\(WalkMap.feet(g.metres)) in \(String(format: "%.2f", g.seconds)) s")
+                ValueRow("Speed at the line", "\(Int((g.speed * 2.23694).rounded())) mph")
+            }
+        }
         if run.cameraStart != nil { video(run) }
         if let w = session.course?.walk, !w.marks.isEmpty { ConeSection(run: run, runs: session.runs, walk: w) }
         if let s = session.report?.sections, (session.report?.compared ?? 0) > 1 {
