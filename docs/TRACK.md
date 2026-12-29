@@ -28,7 +28,8 @@ Nothing to press between runs. Add cones by hand.
 - Each cone shows the distance from the one before. In a row of cones like a slalom, it says when
   the spacing gets 3 ft or more tighter or wider. Smaller changes are taken as GPS noise; 3 ft is
   a guess until there is data from a real Dragy.
-- Staging needs no tap: it is where the car last stood before the start line. The clock starts at the
+- Staging needs no tap: it is where the car stood with brake and gas held together (at least 5 bar and
+  10 %), or without car data, where it last stood before the start line. The clock starts at the
   line. The run page shows the launch from staging to the line by itself.
 - The lines stand where you tapped, across the first and last 10 m of the path.
 - If the first run doesn't cross both lines, it sets new ones like without a walk, unless the car

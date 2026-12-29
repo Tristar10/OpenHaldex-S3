@@ -31,15 +31,32 @@ struct SavedRun: Codable, Identifiable {
         var spot: GPSFix
         /// Metres and seconds from there to the line, and the speed at the line in m/s.
         var metres: Double, seconds: Double, speed: Double
+        /// Set if brake and gas were held together there: the rpm when that ended.
+        var heldRPM: Double?
     }
+    /// The last moment before `end` with the car standing and brake and gas held together.
+    private func bothPedals(before end: Double) -> Double? {
+        guard let brake = car[CarChannel.brake.rawValue], let gas = car[CarChannel.throttle.rawValue] else { return nil }
+        for i in brake.t.indices.reversed() where brake.t[i] < end && brake.v[i] >= 5 {
+            // The two come in different packets, each about 16 times a second.
+            guard let g = gas.t.indices.min(by: { abs(gas.t[$0] - brake.t[i]) < abs(gas.t[$1] - brake.t[i]) }),
+                  abs(gas.t[g] - brake.t[i]) < 0.3, gas.v[g] >= 10,
+                  let f = fixes.last(where: { $0.time <= brake.t[i] }), brake.t[i] - f.time < 0.5, f.speed < RunDetector.stopSpeed else { continue }
+            return brake.t[i]
+        }
+        return nil
+    }
+    /// Where brake and gas were held together, else where the car last stood.
     /// nil if the car didn't stop, or stopped too far away for it to be the staging spot.
     var staging: Staging? {
+        let held = bothPedals(before: start)
         guard let line = fixes.firstIndex(where: { $0.time >= start }), line > 0,
-              let i = fixes[..<line].lastIndex(where: { $0.speed < 0.5 }) else { return nil }
+              let i = held.flatMap({ h in fixes[..<line].lastIndex { $0.time <= h } }) ?? fixes[..<line].lastIndex(where: { $0.speed < 0.5 }) else { return nil }
         var far = 0.0
         for k in i..<line { far += CourseWalk.metres(fixes[k].lat, fixes[k].lon, fixes[k + 1].lat, fixes[k + 1].lon).far }
         guard far < 60 else { return nil }
-        return Staging(spot: fixes[i], metres: far, seconds: start - fixes[i].time, speed: fixes[line].speed)
+        return Staging(spot: fixes[i], metres: far, seconds: start - fixes[i].time, speed: fixes[line].speed,
+                       heldRPM: held.flatMap { h in car[CarChannel.rpm.rawValue].flatMap { r in r.t.isEmpty ? nil : Self.interp([h], r.t, r.v)[0] } })
     }
 
     /// The receiver sits in the middle of the car: half the width of an Audi TT.

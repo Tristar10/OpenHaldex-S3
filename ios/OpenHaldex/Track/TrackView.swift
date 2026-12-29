@@ -138,6 +138,7 @@ struct TrackView: View {
         if let g = run.staging {
             ThemedSection("Launch") {
                 ValueRow("Staging to start line", "\(WalkMap.feet(g.metres)) in \(String(format: "%.2f", g.seconds)) s")
+                if let rpm = g.heldRPM { ValueRow("Brake and gas held at", "\(Int((rpm / 50).rounded()) * 50) rpm") }
                 ValueRow("Speed at the line", "\(Int((g.speed * 2.23694).rounded())) mph")
             }
         }

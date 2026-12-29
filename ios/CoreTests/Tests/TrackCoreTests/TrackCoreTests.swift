@@ -332,7 +332,24 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(g.seconds, 6.0.squareRoot(), accuracy: 0.15)
         XCTAssertEqual(g.speed, 9.8, accuracy: 0.2)
         XCTAssertEqual((g.spot.lat - 30) * deg, 0, accuracy: 0.1)
+        XCTAssertNil(g.heldRPM)
         XCTAssertNil(run(3).staging)
+        // Brake and gas together until 1.9 s. From then on only one of them.
+        var both = run(0)
+        let t = (0..<160).map { Double($0) / 16 }
+        both.car = ["brake": .init(t: t, v: t.map { $0 < 1.9 ? 40 : 0 }),
+                    "throttle": .init(t: t.map { $0 + 0.03 }, v: t.map { $0 < 0.5 ? 0 : 60 }),
+                    "rpm": .init(t: t, v: t.map { $0 < 1.9 ? 3200 : 5000 })]
+        let h = try XCTUnwrap(both.staging)
+        XCTAssertEqual(try XCTUnwrap(h.heldRPM), 3200, accuracy: 1)
+        XCTAssertEqual(h.seconds, 0.1 + 6.0.squareRoot(), accuracy: 0.1)
+        XCTAssertEqual(h.metres, 12, accuracy: 0.5)
+        // Braking with the gas on while driving isn't staging, and neither is the brake alone.
+        both.car["brake"]!.v = t.map { $0 > 3 ? 40 : 0 }
+        XCTAssertNil(try XCTUnwrap(both.staging).heldRPM)
+        both.car["brake"]!.v = t.map { _ in 40 }
+        both.car["throttle"]!.v = t.map { $0 < 3 ? 0 : 60 }
+        XCTAssertNil(try XCTUnwrap(both.staging).heldRPM)
         // The detector keeps the standstill with the run.
         let f = SampleDrive.fixes(from: 1000)
         var d = RunDetector(), done: Pass?
