@@ -19,6 +19,10 @@ final class TrackSession: ObservableObject {
     @Published private(set) var carRate = 0
     @Published private(set) var carConnected = false
     @AppStorage("trackAutoCamera") var autoCamera = true
+    /// Since when the car stands still.
+    private var standing: Double?
+    /// Get the camera's full files too, after the small copies.
+    @AppStorage("trackFullVideo") var fullQuality = true
     /// Off until asked for: the rules on cues during a run are not clear.
     @AppStorage("trackCues") private(set) var cuesOn = false
     /// From the last run, whichever run is on screen.
@@ -167,6 +171,11 @@ final class TrackSession: ObservableObject {
         rawBuffer += String(format: "G,%.3f,%.7f,%.7f,%.3f,%.2f,%.2f,%d,%d\n", f.time, f.lat, f.lon, f.speed, f.heading, f.hAcc, f.sats, f.good ? 1 : 0)
 
         if f.good, f.speed > 3 { inCar = true }
+        // Leaving grid ends a download, so that the remote is back long before the start.
+        if f.good, f.speed > 2 {
+            if let s = standing, f.time - s > 15 { clips.cancel() }
+            standing = nil
+        } else if f.good, f.speed < 0.5, standing == nil { standing = f.time }
         let launching = f.good && detector.state == .waiting && bothPedals(f)
         // Not for someone standing at the start with the Dragy in a pocket.
         if launching || f.good && (inCar || carConnected) && detector.staged(f) {
@@ -315,7 +324,7 @@ final class TrackSession: ObservableObject {
         let last = runs.last?.id
         let wants = runs.compactMap { r -> ClipFetcher.Want? in
             guard r.clip == nil, only == nil || only == r.id, let a = r.cameraStart, let b = r.cameraStop else { return nil }
-            return .init(run: r.id, started: a, seconds: b - a, newest: r.id == last)
+            return .init(run: r.id, started: a, seconds: b - a, newest: r.id == last, thenFull: fullQuality)
         }
         fetch(wants, joinWithin: joinWithin)
     }
@@ -330,8 +339,8 @@ final class TrackSession: ObservableObject {
         guard !wants.isEmpty, !example, !onCourse, !cameraByUs, !cameraLent, !clips.busy else { return }
         camera.stop()
         UIApplication.shared.isIdleTimerDisabled = true
-        clips.start(wants, taken: Set(runs.compactMap(\.clip)), joinWithin: joinWithin) { [weak self] id, clip, file in
-            self?.keep(file, clip: clip, run: id, full: wants.contains { $0.run == id && $0.full != nil })
+        clips.start(wants, taken: Set(runs.compactMap(\.clip)), joinWithin: joinWithin) { [weak self] id, clip, file, full in
+            self?.keep(file, clip: clip, run: id, full: full)
         } done: { [weak self] in
             guard let self else { return }
             UIApplication.shared.isIdleTimerDisabled = self.active

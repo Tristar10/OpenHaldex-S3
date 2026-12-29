@@ -4,7 +4,8 @@ import Network
 import NetworkExtension
 import UIKit
 
-/// Gets the small copies (.LRF, 720p) of run videos off the Osmo: Bluetooth for the
+/// Gets run videos off the Osmo, first the small copies (.LRF, 720p) to look at right
+/// away, then the full files: Bluetooth for the
 /// camera's Wi-Fi name and password, then its Wi-Fi for the files. See DJIMedia.
 ///
 /// The app may join the Wi-Fi by itself only with Apple's Hotspot Configuration
@@ -19,6 +20,8 @@ final class ClipFetcher: ObservableObject {
         var newest: Bool
         /// The clip's name if it is known already, to get the full file instead of the small copy.
         var full: String?
+        /// Also the full file, once all small copies are here.
+        var thenFull = false
     }
     /// Whether the camera's Wi-Fi went off after the last download.
     enum WiFiEnd: Equatable { case unknown, waiting, off(after: Int), stillOn }
@@ -26,7 +29,7 @@ final class ClipFetcher: ObservableObject {
         case idle, bluetooth, approve
         case join(name: String, password: String)
         case listing
-        case downloading(Int, of: Int)
+        case downloading(Int, of: Int, full: Bool)
         case failed(String)
     }
 
@@ -39,6 +42,8 @@ final class ClipFetcher: ObservableObject {
     }
     @Published private(set) var wifi = WiFiEnd.unknown
     @Published private(set) var progress: Double?
+    /// How the last full file went, "412 MB in 14 s".
+    @Published private(set) var fullSpeed: String?
     var busy: Bool { task != nil }
     /// It has worked before, so the phone knows the camera's Wi-Fi.
     var trusted: Bool { UserDefaults.standard.bool(forKey: "osmoClipsWorked") }
@@ -54,10 +59,11 @@ final class ClipFetcher: ObservableObject {
 
     /// `save` gets each file as it arrives, `done` always runs once at the end.
     func start(_ wants: [Want], taken: Set<String>, joinWithin: Double,
-               save: @escaping (_ run: String, _ clip: String, _ file: URL) -> Void, done: @escaping () -> Void) {
+               save: @escaping (_ run: String, _ clip: String, _ file: URL, _ full: Bool) -> Void, done: @escaping () -> Void) {
         guard task == nil, !wants.isEmpty else { return }
         watch?.cancel()
         wifi = .unknown
+        fullSpeed = nil
         task = Task { [weak self] in
             guard let self else { return }
             do {
@@ -111,7 +117,7 @@ final class ClipFetcher: ObservableObject {
     }
 
     private func work(_ wants: [Want], taken: Set<String>, joinWithin: Double,
-                      save: (String, String, URL) -> Void) async throws {
+                      save: (String, String, URL, Bool) -> Void) async throws {
         phase = .bluetooth
         // Keeps the messages to the camera going for a while when the person is in Settings.
         // iOS ends the app if this isn't given back when the time is up.
@@ -158,24 +164,29 @@ final class ClipFetcher: ObservableObject {
             }
             if clips.isEmpty, let failure { throw failure }
             LinkLog.shared.add("clips", "\(clips.count) on the camera, newest " + clips.sorted { $0.name > $1.name }.prefix(3).map { "\($0.name) \($0.seconds) s" }.joined(separator: ", "))
-            var used = taken, jobs: [(Want, CameraClip)] = []
+            var used = taken, jobs: [(want: Want, clip: CameraClip, full: Bool)] = []
             for w in wants.reversed() {
                 if let name = w.full {
-                    if let c = clips.first(where: { $0.name == name }) { jobs.append((w, c)) }
+                    if let c = clips.first(where: { $0.name == name }) { jobs.append((w, c, true)) }
                     continue
                 }
                 guard let c = CameraClip.match(clips, started: w.started, seconds: w.seconds, taken: used, newest: w.newest) else { continue }
                 used.insert(c.name)
-                jobs.append((w, c))
+                jobs.append((w, c, false))
             }
+            jobs += jobs.filter { $0.want.thenFull && !$0.full }.map { ($0.want, $0.clip, true) }
             guard !jobs.isEmpty else { throw Problem(text: "None of the \(clips.count) clips on the camera fits these runs. Is the camera's clock right?") }
 
             // The camera needs a sign of life every second, also during a download.
             let hold = Task.detached { await files.hold() }
             do {
-                for (i, (w, c)) in jobs.enumerated() {
-                    phase = .downloading(i + 1, of: jobs.count)
-                    save(w.run, c.name, try await self.download(c, full: w.full != nil))
+                for full in [false, true] {
+                    let some = jobs.filter { $0.full == full }
+                    for (i, j) in some.enumerated() {
+                        if full, !Self.room(for: j.clip) { throw Problem(text: "Not enough space on the phone for the full video. It stays on the camera.") }
+                        phase = .downloading(i + 1, of: some.count, full: full)
+                        save(j.want.run, j.clip.name, try await self.download(j.clip, full: full), full)
+                    }
                     UserDefaults.standard.set(true, forKey: "osmoClipsWorked")
                 }
             } catch {
@@ -192,12 +203,20 @@ final class ClipFetcher: ObservableObject {
         await Self.release(files)
     }
 
+    /// Leaves 2 GB free.
+    private static func room(for c: CameraClip) -> Bool {
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        guard let free = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage else { return true }
+        return free > Int64(c.bytes) + 2_000_000_000
+    }
+
     /// Back to filming, even when this task was cancelled for the next run.
     private static func release(_ files: CameraFiles) async {
         await Task.detached { await files.leave() }.value
     }
 
     private func download(_ c: CameraClip, full: Bool) async throws -> URL {
+        let began = Date()
         guard let url = c.url(proxy: !full) else { throw Problem(text: "Unexpected clip name \(c.name).") }
         let setup = URLSessionConfiguration.ephemeral
         setup.allowsCellularAccess = false
@@ -213,7 +232,13 @@ final class ClipFetcher: ObservableObject {
                 let (file, reply) = try await session.download(from: url, delegate: meter)
                 let code = (reply as? HTTPURLResponse)?.statusCode ?? 0
                 LinkLog.shared.add("clips", "\(url.absoluteString): \(code), \(reply.expectedContentLength) bytes")
-                if code == 200 { return file }
+                if code == 200 {
+                    let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0, s = max(0.1, -began.timeIntervalSinceNow)
+                    let text = String(format: "%.0f MB in %.0f s (%.0f MB/s)", Double(bytes) / 1e6, s, Double(bytes) / 1e6 / s)
+                    LinkLog.shared.add("clips", (full ? "full file " : "small copy ") + text)
+                    if full { fullSpeed = text }
+                    return file
+                }
                 last = Problem(text: "The camera answered \(code) for the clip.")
             } catch {
                 if Task.isCancelled { throw CancellationError() }

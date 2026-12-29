@@ -18,9 +18,9 @@ struct ClipProgress: View {
             }
             cancel
         case .listing: working("Looking for the clips")
-        case .downloading(let n, let of):
+        case .downloading(let n, let of, let full):
             if let p = clips.progress { ProgressView(value: min(1, p)) }
-            working(of == 1 ? "Downloading the clip" : "Downloading clip \(n) of \(of)")
+            working((full ? "Getting the full quality" : "Downloading the clip") + (of == 1 ? "" : ", \(n) of \(of)"))
         case .failed(let why): Text(why).font(.callout).foregroundStyle(.yellow)
         }
     }

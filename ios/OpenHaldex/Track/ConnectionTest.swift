@@ -154,7 +154,8 @@ final class ConnectionTest: ObservableObject {
         camera.stop()
         download = .running("See below")
         var finished = false
-        clips.start([.init(run: "test", started: started, seconds: seconds, newest: true)], taken: [], joinWithin: 300) { [weak self] _, name, file in
+        clips.start([.init(run: "test", started: started, seconds: seconds, newest: true, thenFull: true)], taken: [], joinWithin: 300) { [weak self] _, name, file, full in
+            guard !full else { try? FileManager.default.removeItem(at: file); return }
             let to = FileManager.default.temporaryDirectory.appendingPathComponent("osmo-test.mp4")
             try? FileManager.default.removeItem(at: to)
             guard (try? FileManager.default.moveItem(at: file, to: to)) != nil else { return }
@@ -163,8 +164,10 @@ final class ConnectionTest: ObservableObject {
         } done: { finished = true }
         // Runs until the download itself ends, also after a cancel, so the camera is handed back.
         while !finished { try? await Task.detached { try await Task.sleep(nanoseconds: 200_000_000) }.value }
-        if clip != nil { download = .ok("Clip on the phone") }
-        else if case .failed(let why) = clips.phase { download = .failed(why) }
+        if clip != nil {
+            if case .failed(let why) = clips.phase { download = .failed("Small copy on the phone, but the full quality failed: \(why)") }
+            else { download = .ok("Small copy on the phone" + (clips.fullSpeed.map { ". Full quality: \($0)" } ?? "")) }
+        } else if case .failed(let why) = clips.phase { download = .failed(why) }
         if clip != nil, !Task.isCancelled { await sleepAndWake() }
     }
 

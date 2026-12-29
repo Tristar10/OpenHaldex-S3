@@ -196,6 +196,10 @@ struct TrackView: View {
                 RunVideo(session: session, run: run, name: "Run \((session.runs.firstIndex { $0.id == run.id } ?? 0) + 1)", url: v.url)
             }
             ClipProgress(clips: clips)
+            Toggle("Full quality after each run", isOn: $session.fullQuality)
+            if !clips.busy, run.clip != nil, session.fullVideo(run) == nil {
+                Button("Get the full quality of this run") { session.getFullVideo(run.id) }.disabled(!session.canGetClips)
+            }
             if !clips.busy, run.clip == nil {
                 Button(clips.phase == .idle ? "Get videos from the Osmo" : "Try again") { session.getClips() }
                     .disabled(session.onCourse || camera.recording)

@@ -85,11 +85,13 @@ share has every message from the devices, but no positions and no Wi-Fi password
 - The steps: Bluetooth for the Wi-Fi name and password, join, UDP 9004 for the list of clips,
   HTTP for the file, then back to filming.
 - A clip is matched to its run by length, and by the time in its name.
+- After a run its 720p copy is fetched, and then the camera's full file, unless **Full quality after each run** is
+  off. Videos to share use the full file when it is here. The app keeps 2 GB of the phone free.
 - After a run only that run's clip is fetched. **Get videos from the Osmo** also fetches older ones.
 - A corner button plays this run and, underneath, the run that was fastest in that corner, from the same
   spot on the course.
-- The next run comes first: a download stops when the car nears the start line, so the camera
-  can record again. The missing clip comes with the next fetch.
+- The next run comes first: a download stops when the car leaves grid or nears the start line, so the
+  camera can record again. The missing clip comes with the next fetch.
 - The app asks iOS to join the camera's Wi-Fi. That only works with Apple's Hotspot Configuration entitlement
   (`com.apple.developer.networking.HotspotConfiguration`), which needs a paid team, so this project doesn't
   set it. Without it the person joins once in Settings.
