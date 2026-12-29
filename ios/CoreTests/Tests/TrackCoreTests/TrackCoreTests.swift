@@ -900,6 +900,8 @@ final class VideoCoachTests: XCTestCase {
         XCTAssertEqual(l.map(\.corner), [3, 4, 4, 5, 5])
         XCTAssertEqual(l.map(\.best), [false, false, true, false, true])
         XCTAssertEqual(l[0].times, [14.5, 15.5, 16, 17])
+        // Slowest where it begins, like a corner right after the start: four different pictures.
+        XCTAssertEqual(VideoCoachRequest.times(at: 0, mid: 0, end: 12), [0, 3, 6, 9])
         // First run: the four slowest corners, alone.
         let first = CoachReport(time: 40, compared: 1, sections: (1...6).map { section($0, loss: 0, best: "me", slowest: Double(20 - $0)) })
         XCTAssertEqual(VideoCoachRequest.looks(first, run: "me") { _ in true }.map(\.corner), [3, 4, 5, 6])

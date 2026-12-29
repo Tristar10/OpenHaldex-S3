@@ -28,8 +28,10 @@ enum VideoCoachRequest {
     }
 
     /// Four pictures: a little before the corner, on the way in, at the slowest point and at the end.
+    /// A corner right after the start is slowest where it begins: then spread over the corner, not three of the same.
     static func times(at: Double, mid: Double, end: Double) -> [Double] {
-        [max(0, at - 0.5), (at + mid) / 2, mid, (mid + end) / 2].map { ($0 * 100).rounded() / 100 }
+        let mid = mid - at < 0.3 ? (at + end) / 2 : mid
+        return [max(0, at - 0.5), (at + mid) / 2, mid, (mid + end) / 2].map { ($0 * 100).rounded() / 100 }
     }
 
     /// The three corners that lost the most, each next to the best go if that has a video too.

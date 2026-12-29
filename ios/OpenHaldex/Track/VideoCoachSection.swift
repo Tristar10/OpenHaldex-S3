@@ -6,6 +6,7 @@ struct VideoCoachSection: View {
     let run: SavedRun
     @State private var key = ""
     @State private var hasKey = ClaudeKey.value != nil
+    @State private var notSaved = false
     @State private var askRemove = false
     @State private var file: URL?
 
@@ -38,9 +39,11 @@ struct VideoCoachSection: View {
                 SecureField("Claude API key", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Save key") {
                     hasKey = ClaudeKey.save(key.trimmingCharacters(in: .whitespacesAndNewlines))
-                    key = ""
+                    notSaved = !hasKey
+                    if hasKey { key = "" }
                 }
                 .disabled(!key.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("sk-ant-"))
+                if notSaved { Text("The iPhone didn't save the key. Try again.").font(.footnote).foregroundStyle(.yellow) }
             }
         } header: {
             SectionTitle("Video coach").textCase(nil)
