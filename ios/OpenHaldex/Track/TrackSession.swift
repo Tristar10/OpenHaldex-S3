@@ -311,11 +311,11 @@ final class TrackSession: ObservableObject {
     // MARK: Videos
 
     /// Fetches the videos of this course's runs that aren't on the phone yet.
-    func getClips(joinWithin: Double = 300) {
+    func getClips(only: String? = nil, joinWithin: Double = 300) {
         guard !example, !onCourse, !cameraByUs, !cameraLent, !clips.busy else { return }
         let last = runs.last?.id
         let wants = runs.compactMap { r -> ClipFetcher.Want? in
-            guard r.clip == nil, let a = r.cameraStart, let b = r.cameraStop else { return nil }
+            guard r.clip == nil, only == nil || only == r.id, let a = r.cameraStart, let b = r.cameraStop else { return nil }
             return .init(run: r.id, started: a, seconds: b - a, newest: r.id == last)
         }
         guard !wants.isEmpty else { return }
@@ -380,10 +380,16 @@ final class TrackSession: ObservableObject {
         // By itself once it has worked by hand: before that, the phone doesn't know the camera's Wi-Fi.
         guard autoCamera, clips.trusted, run.cameraStart != nil else { return }
         Task { [weak self] in
-            // Let the camera confirm the stop and close its file.
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            guard let self, self.active, !self.camera.recording else { return }
-            self.getClips(joinWithin: 45)
+            // Only once the camera confirms the stop, and a second later its file is closed.
+            for _ in 0..<40 {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard let self, self.active, !self.filming else { return }
+                if !self.camera.recording { break }
+            }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard let self, self.active, !self.filming, !self.camera.recording else { return }
+            // One clip at a time. Older ones that are missing wait for the button.
+            self.getClips(only: run.id, joinWithin: 45)
         }
     }
 

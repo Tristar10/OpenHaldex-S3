@@ -18,6 +18,8 @@ globalThis.coachReport = function (runsJson, focusId) {
       n: s.n, turn: s.turn, loss: s.d ? r2(s.d.time) : null, slowest: s.me ? r2(s.me.vMin) : null, bestSlowest: r2(s.best.vMin),
       isBest: s.isBest, x: r2(on.x[s.me ? s.me.sMin : Math.round((s.a + s.b) / 2)]), y: r2(on.y[s.me ? s.me.sMin : Math.round((s.a + s.b) / 2)]),
       from: Math.floor(s.a / step), to: Math.ceil(s.b / step), at: r2(on.t[s.a]),
+      // The best go at this section and when it began in that run, to show the two videos together.
+      bestRun: s.bestRun, bestAt: r2(res.on.get(s.bestRun).t[s.a]),
     })),
     path: { x: pick(on.x), y: pick(on.y), lat: res.ref.o.lat, lon: res.ref.o.lon },
     cuePlan: res.first ? null : {

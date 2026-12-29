@@ -64,7 +64,7 @@ struct RunDetector {
     static let stopSpeed = 1.5, launchSpeed = 6.0, runSpeed = 11.0
     /// Faster than anyone walks over the line with the receiver in a pocket.
     static let carSpeed = 2.2
-    static let afterFinish = 5.0
+    static let afterFinish = 3.0
     static let minSeconds = 15.0, maxSeconds = 240.0
 
     var course: Course?

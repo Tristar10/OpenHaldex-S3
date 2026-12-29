@@ -12,6 +12,7 @@ struct CoachReport: Decodable, Equatable {
         var isBest: Bool, x: Double, y: Double, from: Int, to: Int
         /// Seconds into the run.
         var at: Double?
+        var bestRun: String?, bestAt: Double?
         var id: Int { n }
     }
     /// Metres east and north of lat, lon.

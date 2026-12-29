@@ -155,7 +155,7 @@ final class RunTests: XCTestCase {
         for f in f2 { if case .finished(let p)? = d.push(f) { done = p; at = f.time } }
         let t2 = try XCTUnwrap(CourseBuilder.cut(try XCTUnwrap(done), c))
         XCTAssertEqual(t2.finish - t2.start, t1.finish - t1.start, accuracy: 0.1)
-        XCTAssertLessThan(at - t2.finish, 5.2, "reported right after the line, not when the car stops")
+        XCTAssertLessThan(at - t2.finish, 3.2, "reported right after the line, not when the car stops")
     }
 
     /// The three runs behind "Show an example"; TRACK_OUT gets them for the coach (see CoreTests/coach.test.mjs).
@@ -369,7 +369,7 @@ final class WalkTests: XCTestCase {
         for _ in 0..<100 where done == nil { x.time += 0.04; if case .finished(let p)? = d.push(x) { done = (p, x.time) } }
         let cut = try XCTUnwrap(CourseBuilder.cut(try XCTUnwrap(done).0, c))
         XCTAssertEqual(cut.finish, 1025, accuracy: 0.1)
-        XCTAssertLessThan(done!.1 - cut.finish, 3.3)
+        XCTAssertLessThan(done!.1 - cut.finish, 3.1)
     }
 
     func testCameraStartsWhenPullingUpToStaging() {
