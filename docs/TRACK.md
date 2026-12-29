@@ -116,6 +116,21 @@ clip from the phone, never from the camera. The log it can share has every messa
   asked when a clip is missing, because a camera without a card takes 9 s to answer.
 - "Record" in photo mode takes a photo, so the app switches photo, timelapse and hyperlapse to video first.
 
+## Video coach
+
+- Asks Claude about up to 24 pictures from the 720p videos: the three corners that lost the most time, four pictures
+  each, next to the fastest go at that corner if that run has a video. The first run on a course shows its four
+  slowest corners. The run's numbers and the phone's own advice go along, but no position.
+- **With an API key** it happens by itself once a new run's video is on the phone, and the advice is saved with the run.
+  Model `claude-opus-5-6`, answer as JSON, about $0.20 to 0.25 a run by estimate. The page shows what each answer cost. The key is
+  in the iPhone's keychain, never in the repo. Anthropic requires 30 days of data retention for this model.
+- A Claude Max plan includes $100 of API credits a month, claimed under Settings > Billing on claude.ai
+  (platform.claude.com/docs/en/about-claude/api-credits-for-subscribers). Apps may not sign in with a Claude plan.
+- **Share with the Claude app** needs no key: one PDF with the question, the numbers and the pictures. The answer
+  stays in the Claude app.
+- Without signal the phone's own advice still works.
+- `Core/VideoAdvice.swift` builds the request and reads the answer, `VideoCoach.swift` takes the pictures and sends it.
+
 ## Overlay
 
 - `Core/Overlay.swift` turns a run into frames of data and those into shapes. `OverlayPainter` draws the
@@ -158,4 +173,5 @@ After adding files: `cd ios && xcodegen generate`.
   (41 MB in under 1 s, 15 s from stop to the full file), and
   sleep works. Nothing to tap once the phone had been accepted and had joined the Wi-Fi before.
 - Not tried yet on a real Action 6: waking it with TT-Engine's broadcast.
+- Not tried yet: the video coach with a real key, a real run, or the Claude app's share menu.
 - Not tried yet: a real Dragy, TT-Engine's fast feed in this app, a real event.

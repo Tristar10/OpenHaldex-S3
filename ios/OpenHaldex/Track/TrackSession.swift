@@ -25,6 +25,11 @@ final class TrackSession: ObservableObject {
     @AppStorage("trackFullVideo") var fullQuality = true
     /// Let the camera sleep between runs, once the test page has shown that it can be woken.
     @AppStorage("trackCameraSleep") var cameraSleeps = true
+    /// Ask Claude about the video of each new run, once there is an API key.
+    @AppStorage("trackAskAfterRun") var askAfterRun = true
+    /// The run Claude is looking at, and why the last try failed.
+    @Published private(set) var asking: String?
+    @Published private(set) var askProblem: (run: String, text: String)?
     /// Off until asked for: the rules on cues during a run are not clear.
     @AppStorage("trackCues") private(set) var cuesOn = false
     /// From the last run, whichever run is on screen.
@@ -414,7 +419,40 @@ final class TrackSession: ObservableObject {
             guard !full else { objectWillChange.send(); return }
             runs[i].clip = clip
             save(runs[i])
+            if askAfterRun, active, id == runs.last?.id, ClaudeKey.value != nil { askClaude(id) }
         } catch { message = "Couldn't save the video: \(error.localizedDescription)" }
+    }
+
+    private var coachClips: [String: VideoCoach.Clip] {
+        Dictionary(uniqueKeysWithValues: runs.compactMap { r in video(r).map { (r.id, VideoCoach.Clip(url: $0.url, start: $0.start)) } })
+    }
+    /// The run as one file for the Claude app. Without a key, on the person's own Claude plan.
+    func claudeFile(_ id: String) async -> URL? {
+        guard !example, let i = runs.firstIndex(where: { $0.id == id }), let report = await CoachEngine.report(runs: runs, focus: id), report.error == nil,
+              i < runs.count, runs[i].id == id else { return nil }
+        return try? await VideoCoach.file(report, run: id, cones: runs[i].cones, clips: coachClips, name: "Run \(i + 1)")
+    }
+    /// Only when asked, or after a new run with a key saved.
+    func askClaude(_ id: String) {
+        guard asking == nil, !example, let run = runs.first(where: { $0.id == id }), let key = ClaudeKey.value else { return }
+        let all = runs, clips = coachClips
+        asking = id
+        askProblem = nil
+        Task { [weak self] in
+            var problem: String?, advice: VideoAdvice?
+            do {
+                guard let report = await CoachEngine.report(runs: all, focus: id), report.error == nil else {
+                    throw VideoCoachRequest.Failure(text: "This run has too few GPS samples to pick pictures.")
+                }
+                advice = try await VideoCoach.ask(report, run: id, cones: run.cones, clips: clips, key: key)
+            } catch let e as VideoCoachRequest.Failure { problem = e.text } catch { problem = error.localizedDescription }
+            guard let self else { return }
+            self.asking = nil
+            if let problem { self.askProblem = (id, problem) }
+            guard let advice, let i = self.runs.firstIndex(where: { $0.id == id }) else { return }
+            self.runs[i].advice = advice
+            self.save(self.runs[i])
+        }
     }
 
     private static func clipFile(_ r: SavedRun) -> URL { folder(r.day).appendingPathComponent("\(r.id).mp4") }

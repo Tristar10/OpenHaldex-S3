@@ -742,3 +742,72 @@ final class RealRunTests: XCTestCase {
         if let out { try JSONSerialization.data(withJSONObject: runs).write(to: URL(fileURLWithPath: "\(out)/runs.json")) }
     }
 }
+
+final class VideoCoachTests: XCTestCase {
+    private func section(_ n: Int, loss: Double?, best: String, slowest: Double = 10) -> CoachReport.Section {
+        let at = Double(n) * 5
+        return .init(n: n, turn: "left", loss: loss, slowest: slowest, bestSlowest: 11, isBest: best == "me", x: 0, y: 0, from: 0, to: 1,
+                     at: at, bestRun: best, bestAt: at - 0.2, mid: at + 1, end: at + 3, bestMid: at + 0.9, bestEnd: at + 2.8)
+    }
+
+    func testLooksAtTheCornersThatLostTheMost() {
+        let r = CoachReport(time: 40, best: 39, compared: 3, sections: [
+            section(1, loss: 0.1, best: "a"), section(2, loss: 0, best: "me"), section(3, loss: 0.4, best: "b"),
+            section(4, loss: 0.2, best: "a"), section(5, loss: 0.3, best: "a"), section(6, loss: nil, best: "a")])
+        let l = VideoCoachRequest.looks(r, run: "me") { $0 == "a" }
+        XCTAssertEqual(l.map(\.corner), [3, 4, 4, 5, 5])
+        XCTAssertEqual(l.map(\.best), [false, false, true, false, true])
+        XCTAssertEqual(l[0].times, [14.5, 15.5, 16, 17])
+        // First run: the four slowest corners, alone.
+        let first = CoachReport(time: 40, compared: 1, sections: (1...6).map { section($0, loss: 0, best: "me", slowest: Double(20 - $0)) })
+        XCTAssertEqual(VideoCoachRequest.looks(first, run: "me") { _ in true }.map(\.corner), [3, 4, 5, 6])
+    }
+
+    func testRequestHasThePicturesAndNoPosition() throws {
+        let r = CoachReport(time: 40, best: 39, compared: 2, plan: [.init(corner: 1, loss: 0.1, title: "Brake later", why: "w", how: "h")],
+                            sections: [section(1, loss: 0.1, best: "a")], path: .init(x: [0], y: [0], lat: 12.345678, lon: 98.765432))
+        let looks = VideoCoachRequest.looks(r, run: "me") { _ in true }
+        let body = try VideoCoachRequest.body(facts: VideoCoachRequest.facts(r, cones: 1), pictures: looks.map { ($0, [Data([1, 2]), Data([3])]) })
+        let j = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(j["model"] as? String, "claude-opus-5-6")
+        let content = try XCTUnwrap((j["messages"] as? [[String: Any]])?.first?["content"] as? [[String: Any]])
+        XCTAssertEqual(content.compactMap { $0["type"] as? String }, ["text", "image", "image", "text", "image", "image", "text"])
+        let text = String(decoding: body, as: UTF8.self)
+        XCTAssertFalse(text.contains("12.34") || text.contains("98.76"))
+        XCTAssertTrue(text.contains("Brake later"))
+        let page = try VideoCoachRequest.page(facts: VideoCoachRequest.facts(r, cones: 1))
+        XCTAssertTrue(page.contains("Brake later") && !page.contains("12.34") && !page.contains("unclear:"))
+        if let out = ProcessInfo.processInfo.environment["TRACK_OUT"] { try body.write(to: URL(fileURLWithPath: out + "/request.json")) }
+    }
+
+    func testAnswers() throws {
+        func reply(_ stop: String, _ text: String) -> Data {
+            try! JSONSerialization.data(withJSONObject: ["stop_reason": stop, "usage": ["input_tokens": 30000, "output_tokens": 3000],
+                                                         "content": [["type": "thinking", "thinking": ""], ["type": "text", "text": text]]])
+        }
+        let c = #"{"corner":3,"title":"Turn in earlier","seen":"s","next":"n"}"#
+        let a = try VideoCoachRequest.answer(reply("end_turn", #"{"summary":"Good.","changes":[\#(c),\#(c),\#(c)],"unclear":""}"#), status: 200)
+        XCTAssertEqual(a.changes.count, 2)
+        XCTAssertEqual(try XCTUnwrap(a.cost), 0.18, accuracy: 1e-9)
+        func fails(_ d: Data, _ status: Int, _ part: String, again: Bool, line: UInt = #line) {
+            XCTAssertThrowsError(try VideoCoachRequest.answer(d, status: status), line: line) { e in
+                let f = e as? VideoCoachRequest.Failure
+                XCTAssertTrue(f?.text.contains(part) == true, "\(e)", line: line)
+                XCTAssertEqual(f?.again, again, line: line)
+            }
+        }
+        fails(reply("end_turn", "{"), 200, "incomplete", again: true)
+        fails(reply("schema_enforcement_failed", "{}"), 200, "incomplete", again: true)
+        fails(reply("refusal", ""), 200, "didn't answer", again: false)
+        fails(Data(#"{"error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}"#.utf8), 400, "used up", again: false)
+        fails(Data(#"{"error":{"type":"authentication_error","message":"invalid x-api-key"}}"#.utf8), 401, "API key", again: false)
+        fails(Data("busy".utf8), 529, "busy", again: true)
+    }
+
+    func testRunsSavedBeforeStillOpen() throws {
+        var r = SavedRun(id: "r1", day: "d", courseId: "c", fixes: [], car: [:], start: 0, finish: 40)
+        XCTAssertNil(try JSONDecoder().decode(SavedRun.self, from: JSONEncoder().encode(r)).advice)
+        r.advice = VideoAdvice(summary: "s", changes: [], unclear: "", cost: 0.2)
+        XCTAssertEqual(try JSONDecoder().decode(SavedRun.self, from: JSONEncoder().encode(r)).advice, r.advice)
+    }
+}

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		01789899E605AE25A74C0975 /* CoachReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A62A7561CBBF5C4E5665790 /* CoachReport.swift */; };
 		0529C190B77528B164BFC220 /* ClipProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16E4A2F3C1C59087ACBB5807 /* ClipProgress.swift */; };
 		07D2E6F315B70733866C7086 /* BarlowCondensed-BoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1F68907BBCA85FF59BEABF12 /* BarlowCondensed-BoldItalic.ttf */; };
 		088901C794EBC90341F53B6A /* WalkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7DAA36CAB1A7F2DBD494636 /* WalkView.swift */; };
@@ -14,10 +15,12 @@
 		0EBB9A05222DCD01C380CEE0 /* Overlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65BBDA8A479A1333F022B42B /* Overlay.swift */; };
 		120E1CA7BD6304CB9E534C2C /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD010A96C7656A60BEF67A73 /* HomeView.swift */; };
 		12F205D05EA56012D6961619 /* coach-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 31E6CA28ECE74F0A23D324D7 /* coach-bridge.js */; };
+		13821F1507AB9497FF35CB97 /* VideoCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 606FBCF3CEB89FB7F7403332 /* VideoCoach.swift */; };
 		159AF2379BEA2E7FDDA416D6 /* Cues.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30E58933643F136E3E18331B /* Cues.swift */; };
 		1BDE3980879B28C8EAA75C76 /* OsmoLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D34A17FCFD4F1D4DC51EDC /* OsmoLink.swift */; };
 		1FBBE364387750D547CCC2CB /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 162BA6373FAE4903F60581E1 /* DashboardView.swift */; };
 		1FC6669907C332561DB4007E /* coach.js in Resources */ = {isa = PBXBuildFile; fileRef = B3597A3C8F39C54B9A4306F0 /* coach.js */; };
+		208A72FCCB1C33311D06B555 /* VideoCoachSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB23A8CCC24881C03AAC185 /* VideoCoachSection.swift */; };
 		28CC5A4548C37960BDE63CD8 /* RunVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49D21AB5B7A087A29E5EFF95 /* RunVideo.swift */; };
 		3115E271C68D4060FBC7B5AC /* CoachEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF200BFDE73F11463E8A2EB5 /* CoachEngine.swift */; };
 		36FAA140052E6156E5797D81 /* RunDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02246DAC5848C5977AB6D77 /* RunDetector.swift */; };
@@ -53,6 +56,7 @@
 		B7096011DD81391E2E290E12 /* CueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDABE37D5A5928EF9FADBD5F /* CueView.swift */; };
 		BDA26310D9B77358EA0CF391 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB99B7A530E9B30895548B4 /* AppModel.swift */; };
 		CE767F1AC720A42DA3E55D21 /* SignalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9599C24654EF53E2EFF7FC77 /* SignalsView.swift */; };
+		CFC8A5FBDBC2E45762B57EDA /* VideoAdvice.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E412C1B66DC59465BEDC7A /* VideoAdvice.swift */; };
 		D0EF218994F99F31C59AC2D9 /* OverlayPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9550618ECAF1E5AD84589DEA /* OverlayPainter.swift */; };
 		D7E79ABBD3B7040D7813E8FB /* ConeSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD3808E5BE9342C783C8ECD8 /* ConeSection.swift */; };
 		DF0D667EFFF3A293811E5C23 /* RaceChronoSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92DD57F073C4B5F2230629F2 /* RaceChronoSetupView.swift */; };
@@ -74,6 +78,7 @@
 		0AD653DC5694B78E287FDD2E /* LinkLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkLog.swift; sourceTree = "<group>"; };
 		162BA6373FAE4903F60581E1 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		16E4A2F3C1C59087ACBB5807 /* ClipProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipProgress.swift; sourceTree = "<group>"; };
+		1A62A7561CBBF5C4E5665790 /* CoachReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachReport.swift; sourceTree = "<group>"; };
 		1D37456D4B1D5321E4046A59 /* MoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreView.swift; sourceTree = "<group>"; };
 		1E9F05D36C8D8E4F795B8C48 /* BootsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BootsView.swift; sourceTree = "<group>"; };
 		1EB5044CF7C391466E17B684 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -89,6 +94,8 @@
 		533300782DD3646E1345F668 /* OsmoWaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OsmoWaker.swift; sourceTree = "<group>"; };
 		593E0DBFDD24BD8213FAC4A1 /* gen5-mwb.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "gen5-mwb.json"; sourceTree = "<group>"; };
 		5E22EA95A0B10C42AAA04E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5EB23A8CCC24881C03AAC185 /* VideoCoachSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoCoachSection.swift; sourceTree = "<group>"; };
+		606FBCF3CEB89FB7F7403332 /* VideoCoach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoCoach.swift; sourceTree = "<group>"; };
 		625A3939934C07E954935687 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		6537A0C757DCF76B05CF0F21 /* GPSFix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSFix.swift; sourceTree = "<group>"; };
 		65BBDA8A479A1333F022B42B /* Overlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Overlay.swift; sourceTree = "<group>"; };
@@ -117,6 +124,7 @@
 		D02246DAC5848C5977AB6D77 /* RunDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunDetector.swift; sourceTree = "<group>"; };
 		D07A7B8ACCD31EEB367AFCF8 /* CarSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarSample.swift; sourceTree = "<group>"; };
 		D0B6F2EDE9C2E23DDBE3B35D /* DiagView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagView.swift; sourceTree = "<group>"; };
+		D0E412C1B66DC59465BEDC7A /* VideoAdvice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoAdvice.swift; sourceTree = "<group>"; };
 		D1D65DD3B99C3DBED619DC3D /* OpenHaldex.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = OpenHaldex.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D4F756F69038E5D760DB064D /* DriveLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveLogger.swift; sourceTree = "<group>"; };
 		D7534879575254764EBF9245 /* DJIRemote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DJIRemote.swift; sourceTree = "<group>"; };
@@ -153,6 +161,8 @@
 				49D21AB5B7A087A29E5EFF95 /* RunVideo.swift */,
 				2BF9A5EED84EBE62270430EA /* TrackSession.swift */,
 				B747DFB43DDDDB4A11E8BEB8 /* TrackView.swift */,
+				606FBCF3CEB89FB7F7403332 /* VideoCoach.swift */,
+				5EB23A8CCC24881C03AAC185 /* VideoCoachSection.swift */,
 				E7DAA36CAB1A7F2DBD494636 /* WalkView.swift */,
 				85F025C8EBAB7041058E645A /* Core */,
 			);
@@ -163,6 +173,7 @@
 			isa = PBXGroup;
 			children = (
 				D07A7B8ACCD31EEB367AFCF8 /* CarSample.swift */,
+				1A62A7561CBBF5C4E5665790 /* CoachReport.swift */,
 				CB70341F8D1D5AF2B75031C0 /* CourseWalk.swift */,
 				30E58933643F136E3E18331B /* Cues.swift */,
 				F6A2E2D9C70FAB0EB1AFFD27 /* DJIMedia.swift */,
@@ -174,6 +185,7 @@
 				7825CFE709D4B32461709DC0 /* RunData.swift */,
 				D02246DAC5848C5977AB6D77 /* RunDetector.swift */,
 				0062AAC7FC89966B8CBB4D69 /* SampleDrive.swift */,
+				D0E412C1B66DC59465BEDC7A /* VideoAdvice.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -315,6 +327,7 @@
 				66054C8D4BA747F4186583CD /* ClipFetcher.swift in Sources */,
 				0529C190B77528B164BFC220 /* ClipProgress.swift in Sources */,
 				3115E271C68D4060FBC7B5AC /* CoachEngine.swift in Sources */,
+				01789899E605AE25A74C0975 /* CoachReport.swift in Sources */,
 				D7E79ABBD3B7040D7813E8FB /* ConeSection.swift in Sources */,
 				0DDC9BBBB4EF3570FEDDB179 /* ConnectionTest.swift in Sources */,
 				F9231729AD51E5B4CC7BEC98 /* CourseWalk.swift in Sources */,
@@ -360,6 +373,9 @@
 				71E48B8274DBF533138E99EC /* Theme.swift in Sources */,
 				894F8CA2AC97C8C3F594EEB5 /* TrackSession.swift in Sources */,
 				A1C67AF66E2D0DA7E55C6819 /* TrackView.swift in Sources */,
+				CFC8A5FBDBC2E45762B57EDA /* VideoAdvice.swift in Sources */,
+				13821F1507AB9497FF35CB97 /* VideoCoach.swift in Sources */,
+				208A72FCCB1C33311D06B555 /* VideoCoachSection.swift in Sources */,
 				088901C794EBC90341F53B6A /* WalkView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

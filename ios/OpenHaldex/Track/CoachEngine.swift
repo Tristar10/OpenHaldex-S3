@@ -1,28 +1,6 @@
 import Foundation
 import JavaScriptCore
 
-/// What the run coach says about one run (see coach-bridge.js).
-struct CoachReport: Decodable, Equatable {
-    struct Item: Decodable, Equatable, Identifiable {
-        var corner: Int, loss: Double?, title: String, why: String, how: String
-        var id: Int { corner }
-    }
-    struct Section: Decodable, Equatable, Identifiable {
-        var n: Int, turn: String, loss: Double?, slowest: Double?, bestSlowest: Double?
-        var isBest: Bool, x: Double, y: Double, from: Int, to: Int
-        /// Seconds into the run.
-        var at: Double?
-        var bestRun: String?, bestAt: Double?
-        var id: Int { n }
-    }
-    /// Metres east and north of lat, lon.
-    struct Path: Decodable, Equatable { var x: [Double], y: [Double], lat: Double, lon: Double }
-    var error: String?
-    var time: Double?, best: Double?, isBest: Bool?, ideal: Double?, score: Int?, compared: Int?
-    var warnings: [String]?, plan: [Item]?, sections: [Section]?, path: Path?, cuePlan: CuePlan?
-    var delta: RunDelta?
-}
-
 /// Runs coach.js, the same analysis as the web page, inside the app. No network.
 enum CoachEngine {
     static func report(runs: [SavedRun], focus: String) async -> CoachReport? {

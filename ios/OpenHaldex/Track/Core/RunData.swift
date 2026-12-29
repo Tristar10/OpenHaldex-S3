@@ -24,6 +24,8 @@ struct SavedRun: Codable, Identifiable {
     var clip: String?
     /// The cues given during this run, to see later whether they helped.
     var cues: [Cue]?
+    /// What Claude said about this run's video.
+    var advice: VideoAdvice?
 
     var time: Double { finish - start }
 

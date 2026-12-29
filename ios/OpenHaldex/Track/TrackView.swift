@@ -158,6 +158,7 @@ struct TrackView: View {
             }
         }
         if run.cameraStart != nil { video(run) }
+        if run.clip != nil { VideoCoachSection(session: session, run: run).id(run.id) }
         if let w = session.course?.walk, !w.marks.isEmpty { ConeSection(run: run, runs: session.runs, walk: w) }
         if let s = session.report?.sections, (session.report?.compared ?? 0) > 1 {
             ThemedSection("Corners") {

@@ -22,6 +22,8 @@ globalThis.coachReport = function (runsJson, focusId) {
       from: Math.floor(s.a / step), to: Math.ceil(s.b / step), at: r2(on.t[s.a]),
       // The best go at this section and when it began in that run, to show the two videos together.
       bestRun: s.bestRun, bestAt: r2(res.on.get(s.bestRun).t[s.a]),
+      mid: s.me ? r2(on.t[s.me.sMin]) : null, end: r2(on.t[Math.min(s.b, on.t.length - 1)]),
+      bestMid: r2(res.on.get(s.bestRun).t[s.best.sMin]), bestEnd: r2(res.on.get(s.bestRun).t[Math.min(s.b, on.t.length - 1)]),
     })),
     path: { x: pick(on.x), y: pick(on.y), lat: res.ref.o.lat, lon: res.ref.o.lon },
     delta: onOther ? { run: other.id, t: pick(on.t), d: pick(on.t.map((v, i) => v - onOther.t[i])) } : null,
