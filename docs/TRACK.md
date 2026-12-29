@@ -90,9 +90,9 @@ share has every message from the devices, but no positions and no Wi-Fi password
   spot on the course.
 - The next run comes first: a download stops when the car nears the start line, so the camera
   can record again. The missing clip comes with the next fetch.
-- iOS lets an app join a Wi-Fi by itself only with the Hotspot entitlement, which a free
-  Apple team doesn't get as far as we know. So the person joins once, in Settings.
-
+- The app asks iOS to join the camera's Wi-Fi. That only works with Apple's Hotspot Configuration entitlement
+  (`com.apple.developer.networking.HotspotConfiguration`), which needs a paid team, so this project doesn't
+  set it. Without it the person joins once in Settings.
 - There is no known command that turns the camera's Wi-Fi off. As soon as the last file is here the app closes
   the file link, the UDP link and Bluetooth. An Action 5 then puts its Wi-Fi to sleep (Osmosis). The test
   page shows whether, and after how long, the phone falls off an Action 6's Wi-Fi.

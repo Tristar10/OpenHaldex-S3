@@ -1,13 +1,15 @@
 import CoreBluetooth
 import Foundation
 import Network
+import NetworkExtension
 import UIKit
 
 /// Gets the small copies (.LRF, 720p) of run videos off the Osmo: Bluetooth for the
 /// camera's Wi-Fi name and password, then its Wi-Fi for the files. See DJIMedia.
 ///
-/// The app can't join the Wi-Fi by itself: Apple allows that only with a paid
-/// developer team. The person joins once in Settings, and iOS remembers it.
+/// The app may join the Wi-Fi by itself only with Apple's Hotspot Configuration
+/// entitlement, which needs a paid developer team. Without it the person joins once in
+/// Settings, and iOS remembers the network.
 @MainActor
 final class ClipFetcher: ObservableObject {
     struct Want {
@@ -128,6 +130,12 @@ final class ClipFetcher: ObservableObject {
         }
 
         if !Self.onCameraWiFi() {
+            // Fails at once without the entitlement.
+            if let name = keys.name, let password = keys.password, await Self.join(name, password) {
+                for _ in 0..<20 where !Self.onCameraWiFi() { try await Task.sleep(nanoseconds: 500_000_000) }
+            }
+        }
+        if !Self.onCameraWiFi() {
             phase = .join(name: keys.name ?? "", password: keys.password ?? "")
             let end = Date().addingTimeInterval(joinWithin)
             while !Self.onCameraWiFi() {
@@ -227,6 +235,19 @@ final class ClipFetcher: ObservableObject {
         c.send(content: Data(Duml.encode(DJIPairing.pair(identity: OsmoKeys.identity))), completion: .contentProcessed { _ in })
         try? await Task.sleep(nanoseconds: 900_000_000)
         c.cancel()
+    }
+
+    private static func join(_ name: String, _ password: String) async -> Bool {
+        let network = NEHotspotConfiguration(ssid: name, passphrase: password, isWEP: false)
+        // Kept, so that iOS asks the person only once.
+        network.joinOnce = false
+        do { try await NEHotspotConfigurationManager.shared.apply(network) } catch {
+            let e = error as NSError
+            LinkLog.shared.add("clips", "join by the app: \(e.domain) \(e.code)")
+            return e.domain == NEHotspotConfigurationErrorDomain && e.code == NEHotspotConfigurationError.alreadyAssociated.rawValue
+        }
+        LinkLog.shared.add("clips", "join by the app: accepted")
+        return true
     }
 
     /// The camera gives phones addresses in 192.168.2.x.
