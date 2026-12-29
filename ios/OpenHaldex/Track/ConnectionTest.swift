@@ -40,7 +40,8 @@ final class ConnectionTest: ObservableObject {
         if testingGPS { gps.start() } else if !session.active { gps.stop() }
     }
 
-    func startCamera() {
+    /// `onlySleep` leaves out the clip.
+    func startCamera(onlySleep: Bool = false) {
         guard !testingCamera, !clips.busy, !session.active else { return }
         testingCamera = true
         connect = .running("Searching. Is the Osmo on?")
@@ -57,7 +58,7 @@ final class ConnectionTest: ObservableObject {
         let before = Self.latest
         task = Task { [weak self] in
             await before?.value
-            await self?.cameraSteps()
+            await self?.cameraSteps(onlySleep)
         }
         Self.latest = task
     }
@@ -83,9 +84,9 @@ final class ConnectionTest: ObservableObject {
         task?.cancel()
     }
 
-    private func cameraSteps() async {
+    private func cameraSteps(_ onlySleep: Bool) async {
         session.cameraLent = true
-        await runSteps()
+        await runSteps(onlySleep)
         if mayRecord { await endRecording() }
         session.cameraLent = false
         // A session started meanwhile keeps the remote.
@@ -128,7 +129,7 @@ final class ConnectionTest: ObservableObject {
         return !Task.isCancelled
     }
 
-    private func runSteps() async {
+    private func runSteps(_ onlySleep: Bool) async {
         camera.start()
         let connected = await wait(60) {
             if camera.state == .approve, connect != .running("Accept the phone on the camera's screen.") {
@@ -144,6 +145,7 @@ final class ConnectionTest: ObservableObject {
             return
         }
         connect = .ok(camera.name)
+        guard !onlySleep else { await sleepAndWake(); return }
 
         record = .running("Starting")
         mayRecord = true
@@ -218,20 +220,31 @@ final class ConnectionTest: ObservableObject {
             LinkLog.shared.add("test", off ? "phone off the camera's Wi-Fi \(s) s after sleep" : "phone still on the camera's Wi-Fi after sleep")
             asleep = off ? .ok("Asleep, and its Wi-Fi was off after \(s) s") : .failed("Asleep, but the phone is still on its Wi-Fi after 40 s.")
         } else { asleep = .ok("Asleep. The phone wasn't on its Wi-Fi any more") }
-        // Long enough to see on the camera that it is off.
-        awake = .running("Waking it in 10 seconds. Is its screen off?")
-        _ = await wait(10) { false }
-        guard !Task.isCancelled else { return }
-        awake = .running("Waking")
-        let from = Date()
-        guard let way = await camera.wake() else {
-            if !Task.isCancelled { awake = .failed("It didn't wake. Switch it on by its button.") }
-            return
+        // Both ways first. If that works, each alone, and nothing at all, to see what did it.
+        let rounds: [(name: String, ways: [OsmoLink.Waking])] = [("both commands", [.power, .button]), ("the power command", [.power]),
+                                                                 ("a button press", [.button]), ("no command", [])]
+        var woke: [String] = []
+        for (i, r) in rounds.enumerated() {
+            if i > 0 {
+                awake = .running("\(woke.joined(separator: ". ")). Asleep again for try \(i + 1) of \(rounds.count)")
+                LinkLog.shared.add("test", "try \(i + 1): \(r.name)")
+                guard await camera.sleep() else { break }
+            } else { awake = .running("Waking it in 15 seconds. Don't touch it. This can take 5 minutes") }
+            _ = await wait(15) { false }
+            guard !Task.isCancelled else { return }
+            awake = .running((woke + ["Try \(i + 1) of \(rounds.count): \(r.name). Don't touch the camera"]).joined(separator: ". "))
+            guard let s = await camera.wake(r.ways) else {
+                if Task.isCancelled { return }
+                awake = woke.isEmpty ? .failed("It didn't wake within 4 minutes. Switch it on by its button.")
+                    : .ok("\(woke.joined(separator: ". ")). Not with \(r.name)")
+                return
+            }
+            woke.append("Woke \(s) s after \(r.name)")
+            // Awake for a moment, so that the next sleep is a real one.
+            _ = await wait(5) { false }
+            guard !Task.isCancelled else { return }
         }
-        awake = .ok("Awake after \(Int(-from.timeIntervalSinceNow.rounded())) s, \(way.rawValue)")
-        // Does waking bring its Wi-Fi back?
-        let back = await wait(15, for: { ClipFetcher.onCameraWiFi() })
-        LinkLog.shared.add("test", back ? "phone back on the camera's Wi-Fi after waking" : "phone stayed off the camera's Wi-Fi after waking")
+        awake = .ok(woke.joined(separator: ". "))
     }
 }
 
@@ -267,12 +280,13 @@ struct ConnectionTestView: View {
 
             Section {
                 Button(test.testingCamera ? "Stop" : "Test the Osmo") { test.testingCamera ? test.stopCamera() : test.startCamera() }.font(.headline).disabled(session.active)
+                if !test.testingCamera { Button("Test only sleep and wake") { test.startCamera(onlySleep: true) }.disabled(session.active) }
                 if test.testingCamera || test.connect != .waiting {
                     row("Connected", test.connect)
                     row("Records", test.record)
                     row("Sends the clip", test.download)
-                    if test.clip != nil {
-                        row("Internet on the Osmo's Wi-Fi", test.online)
+                    if test.online != .waiting { row("Internet on the Osmo's Wi-Fi", test.online) }
+                    if test.asleep != .waiting {
                         row("Sleeps", test.asleep)
                         row("Wakes up", test.awake)
                     }

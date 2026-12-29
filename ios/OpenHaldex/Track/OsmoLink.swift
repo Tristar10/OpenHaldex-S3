@@ -106,42 +106,48 @@ final class OsmoLink: NSObject, ObservableObject {
         return true
     }
 
-    enum Waking: String, CaseIterable {
-        case power = "with the power command", button = "with a button press"
-        case connecting = "by connecting", files = "with the file link's wake message"
-    }
+    /// What to send to a sleeping camera over the connection it kept.
+    enum Waking: String { case power = "power command", button = "button press" }
 
-    /// Wakes the camera, by the first way after which it reports its status again. On a real
-    /// Action 6 the last two failed after its connection was closed. Leaves the remote running.
-    func wake() async -> Waking? {
-        for way in Waking.allCases {
-            guard !Task.isCancelled else { break }
-            if way == .power || way == .button, state != .ready {
-                LinkLog.shared.add("remote", "can't wake \(way.rawValue): not connected")
-                continue
-            }
-            LinkLog.shared.add("remote", "wake \(way.rawValue)")
-            if way == .files {
-                stop()
-                await OsmoKeys.wakeCamera()
-            }
+    /// Tries to wake the camera and says how long it took. Nothing answered within a minute on a real
+    /// Action 6, but it may have woken later, after the app had let go of it. So this lets go too and
+    /// listens for up to 4 minutes. Leaves the remote running when the camera is awake.
+    func wake(_ ways: [Waking]) async -> Int? {
+        let began = Date()
+        func awake(_ how: String) -> Int {
+            let s = Int(-began.timeIntervalSinceNow.rounded())
+            LinkLog.shared.add("remote", "awake after \(s) s, \(how)")
+            return s
+        }
+        for way in ways {
+            guard state == .ready else { LinkLog.shared.add("remote", "no \(way.rawValue): not connected"); continue }
+            LinkLog.shared.add("remote", "-> \(way.rawValue)")
             let since = Date()
+            send(way == .power ? DJIRemote.power(asleep: false, seq: nextSeq()) : DJIRemote.pressQS(seq: nextSeq()))
             // A sleeping camera sends nothing, so any status means that it is awake.
-            switch way {
-            case .power: send(DJIRemote.power(asleep: false, seq: nextSeq())); keepAsking()
-            case .button: send(DJIRemote.pressQS(seq: nextSeq()))
-            case .connecting: stop(); start()
-            case .files: start()
-            }
-            // Waking may drop the connection for a moment (DJI), and connecting took up to 11 s.
-            if await Self.wait(way == .button ? 8 : 15, for: { state == .ready && lastStatus > since && status?.asleep != true }) {
-                LinkLog.shared.add("remote", "awake \(way.rawValue), \(String(format: "%.1f", -since.timeIntervalSinceNow)) s")
-                return way
-            }
+            keepAsking()
+            if await Self.wait(12, for: { state == .ready && lastStatus > since && status?.asleep != true }) { return awake("still connected") }
+        }
+        stop()
+        let end = Date().addingTimeInterval(240)
+        while Date() < end, !Task.isCancelled {
+            LinkLog.shared.add("remote", "listening for the camera")
+            let since = Date()
+            listening = true
+            central?.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+            let heard = await Self.wait(end.timeIntervalSinceNow, for: { heardAt > since })
+            listening = false
+            central?.stopScan()
+            guard heard else { break }
+            start()
+            if await Self.wait(15, for: { state == .ready && lastStatus > since && status?.asleep != true }) { return awake("after letting go") }
+            stop()
         }
         LinkLog.shared.add("remote", "didn't wake")
         return nil
     }
+    private var listening = false
+    private var heardAt = Date.distantPast
 
     private static func wait(_ seconds: Double, for done: () -> Bool) async -> Bool {
         let end = Date().addingTimeInterval(seconds)
@@ -276,8 +282,14 @@ extension OsmoLink: CBCentralManagerDelegate {
     nonisolated func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral,
                                     advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let maker = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data ?? Data()
-        guard DJIRemote.isCamera(manufacturer: [UInt8](maker)) || (p.name ?? "").hasPrefix("OsmoAction") else { return }
         MainActor.assumeIsolated {
+            if self.listening {
+                guard p.identifier.uuidString == UserDefaults.standard.string(forKey: Self.savedKey) else { return }
+                self.heardAt = Date()
+                LinkLog.shared.message("heard", set: 0, id: 0, [UInt8](maker))
+                return
+            }
+            guard DJIRemote.isCamera(manufacturer: [UInt8](maker)) || (p.name ?? "").hasPrefix("OsmoAction") else { return }
             guard self.wanted, self.peripheral == nil else { return }
             self.adopt(p)
         }

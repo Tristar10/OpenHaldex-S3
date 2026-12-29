@@ -388,7 +388,6 @@ final class OsmoKeys: NSObject {
     private var arm: CBCharacteristic?
     private var writer: CBCharacteristic?
     private var paired = false, begun = false
-    private var onlyWake = false
     /// The wake message is out, and the camera had a moment to act on it.
     private(set) var woken = false
     private var loop: Task<Void, Never>?
@@ -405,17 +404,6 @@ final class OsmoKeys: NSObject {
     override init() {
         super.init()
         central = CBCentralManager(delegate: self, queue: .main)
-    }
-
-    /// Bluetooth messages that wake a sleeping Osmo Nano (Osmosis), and then let go of it.
-    /// They also start its Wi-Fi, which nothing keeps awake here.
-    static func wakeCamera() async {
-        let keys = OsmoKeys()
-        keys.onlyWake = true
-        let end = Date().addingTimeInterval(8)
-        while !keys.woken, keys.problem == nil, Date() < end, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
-        LinkLog.shared.add("camera", keys.woken ? "wake message sent" : "wake message not sent")
-        keys.close()
     }
 
     func close() {
@@ -450,7 +438,6 @@ final class OsmoKeys: NSObject {
                     self.send(DJIPairing.wake)
                     await pause(500)
                     self.woken = true
-                    if self.onlyWake { return }
                 } else if self.name == nil {
                     self.send(DJIPairing.askName)
                     await pause(150)
