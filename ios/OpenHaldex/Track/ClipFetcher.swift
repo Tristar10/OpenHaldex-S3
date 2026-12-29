@@ -65,6 +65,12 @@ final class ClipFetcher: ObservableObject {
     private func work(_ wants: [Want], taken: Set<String>, joinWithin: Double,
                       save: (String, String, URL) -> Void) async throws {
         phase = .bluetooth
+        // Keeps the messages to the camera going for a while when the person is in Settings.
+        let app = UIApplication.shared
+        let background = app.beginBackgroundTask(withName: "Osmo clips")
+        defer { app.endBackgroundTask(background) }
+        // The remote has just let go of the camera; let it notice.
+        try await Task.sleep(nanoseconds: 1_000_000_000)
         let keys = OsmoKeys()
         defer { keys.close() }
         let deadline = Date().addingTimeInterval(60)
@@ -92,7 +98,11 @@ final class ClipFetcher: ObservableObject {
         do {
             try await files.open()
             try await files.enterPlayback()
-            let clips = try await files.clips(.card) + files.clips(.builtIn)
+            var clips: [CameraClip] = [], failure: Error?
+            for store in [CameraClip.Store.card, .builtIn] {
+                do { clips += try await files.clips(store) } catch is CancellationError { throw CancellationError() } catch { failure = error }
+            }
+            if clips.isEmpty, let failure { throw failure }
             var used = taken, jobs: [(Want, CameraClip)] = []
             for w in wants.reversed() {
                 guard let c = CameraClip.match(clips, started: w.started, seconds: w.seconds, taken: used, newest: w.newest) else { continue }
@@ -300,7 +310,8 @@ extension OsmoKeys: CBCentralManagerDelegate, CBPeripheralDelegate {
     nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
         MainActor.assumeIsolated {
             guard central.state == .poweredOn else {
-                if central.state == .poweredOff || central.state == .unauthorized { self.problem = "Bluetooth is off." }
+                if central.state == .poweredOff { self.problem = "Bluetooth is off." }
+                if central.state == .unauthorized { self.problem = "Allow Bluetooth for OpenHaldex in Settings." }
                 return
             }
             guard let s = UserDefaults.standard.string(forKey: OsmoLink.savedKey), let id = UUID(uuidString: s),

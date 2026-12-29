@@ -415,10 +415,11 @@ final class CameraFiles: @unchecked Sendable {
 
     /// Back to filming.
     func leave() async {
-        for _ in 0..<3 {
+        // At least twice: a camera stuck in playback would miss the next run.
+        for n in 1...4 {
             await tell(2, 0x0C, [1, 1, 0, 0], to: 0x01)
             await listen(200)
-            if !playback { return }
+            if n > 1, !playback { return }
         }
     }
 }
