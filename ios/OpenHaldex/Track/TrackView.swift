@@ -27,6 +27,7 @@ struct TrackView: View {
                         .font(.title3.bold()).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .foregroundStyle(session.active ? Theme.pink : Theme.cyan)
+                if session.active, camera.recording || session.filming { cameraSign }
                 if session.active { status }
                 if let m = session.message { Label(m, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.yellow) }
             } footer: {
@@ -75,6 +76,18 @@ struct TrackView: View {
                 Button("Retry") { camera.retry() }
             }
         }
+    }
+
+    /// Readable at a glance from the driver's seat while pulling up to staging.
+    private var cameraSign: some View {
+        VStack(spacing: 4) {
+            Label(camera.recording ? "RECORDING" : "NOT RECORDING", systemImage: camera.recording ? "record.circle" : "exclamationmark.triangle.fill")
+                .font(.system(size: 34, weight: .black, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5)
+            if !camera.recording { Text(camera.problem ?? (camera.state == .ready ? "Starting the camera" : "The camera isn't connected")).font(.callout.bold()) }
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 14)
+        .foregroundStyle(camera.recording ? .white : .black)
+        .listRowBackground(camera.recording ? Color(red: 0.80, green: 0.05, blue: 0.10) : Color.yellow)
     }
 
     private var gpsText: String {

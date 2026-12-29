@@ -64,6 +64,7 @@ struct RunDetector {
     static let stopSpeed = 1.5, launchSpeed = 6.0, runSpeed = 11.0
     /// Faster than anyone walks over the line with the receiver in a pocket.
     static let carSpeed = 2.2
+    static let afterFinish = 5.0
     static let minSeconds = 15.0, maxSeconds = 240.0
 
     var course: Course?
@@ -77,10 +78,19 @@ struct RunDetector {
 
     init(course: Course? = nil) { self.course = course }
 
-    /// Near the start line and slow: the car is staged and about to go.
+    /// Where the car stood before an earlier run on this course.
+    var staging: GPSFix?
+    /// Metres from the staging spot, and from the start line while that spot isn't known.
+    static let stagingRadius = 10.0, firstRadius = 20.0
+
+    /// Pulling up to the staging spot: time to start the camera.
     func staged(_ f: GPSFix) -> Bool {
-        guard let c = course, state == .waiting else { return false }
-        return c.start.distance(f) < 25 && f.speed < 4
+        guard let c = course, state == .waiting, f.speed < 4 else { return false }
+        guard let s = staging else { return c.start.distance(f) < Self.firstRadius }
+        if Gate(lat: s.lat, lon: s.lon, heading: 0).distance(f) < Self.stagingRadius { return true }
+        // Missed that circle but already nearer to the line than the car stood last time.
+        let p = c.start.position(f)
+        return p.along <= 0 && p.along > c.start.position(s).along && abs(p.across) < c.start.halfWidth
     }
 
     mutating func push(_ f: GPSFix) -> Event? {
@@ -120,13 +130,15 @@ struct RunDetector {
                let t = c.finish.crossing(prev, f), t - (launchedAt ?? t) > Self.minSeconds {
                 finishedAt = t
             }
-            // Three more seconds, so the finish line can still be moved later on.
-            if let t = finishedAt, f.time - t > 3 { return end(.finished(Pass(fixes: buffer))) }
+            // A few more seconds for the video, and so the finish line can still be moved later on.
+            if let t = finishedAt, f.time - t > Self.afterFinish { return end(.finished(Pass(fixes: buffer))) }
 
             if f.speed < Self.stopSpeed { stoppedSince = stoppedSince ?? f.time } else { stoppedSince = nil }
             let stopped = stoppedSince.map { f.time - $0 > 2 } ?? false
             let tooLong = f.time - (launchedAt ?? f.time) > Self.maxSeconds
             guard stopped || tooLong else { return nil }
+            // Already standing in the finish area.
+            if finishedAt != nil { return end(.finished(Pass(fixes: buffer))) }
             let seconds = f.time - (launchedAt ?? f.time)
             // Stopping before the finish line is a spin, a red flag or a missed lane: no time.
             if course == nil, !tooLong, seconds > Self.minSeconds, fastSeconds > 5 {

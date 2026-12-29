@@ -36,13 +36,15 @@ struct SavedRun: Codable, Identifiable {
         /// Set if brake and gas were held together there: the rpm when that ended.
         var heldRPM: Double?
     }
+    /// Bar and percent from which both pedals count as held.
+    static let heldBrake = 5.0, heldGas = 10.0
     /// The last moment before `end` with the car standing and brake and gas held together.
     private func bothPedals(before end: Double) -> Double? {
         guard let brake = car[CarChannel.brake.rawValue], let gas = car[CarChannel.throttle.rawValue] else { return nil }
-        for i in brake.t.indices.reversed() where brake.t[i] < end && brake.v[i] >= 5 {
+        for i in brake.t.indices.reversed() where brake.t[i] < end && brake.v[i] >= Self.heldBrake {
             // The two come in different packets, each about 16 times a second.
             guard let g = gas.t.indices.min(by: { abs(gas.t[$0] - brake.t[i]) < abs(gas.t[$1] - brake.t[i]) }),
-                  abs(gas.t[g] - brake.t[i]) < 0.3, gas.v[g] >= 10,
+                  abs(gas.t[g] - brake.t[i]) < 0.3, gas.v[g] >= Self.heldGas,
                   let f = fixes.last(where: { $0.time <= brake.t[i] }), brake.t[i] - f.time < 0.5, f.speed < RunDetector.stopSpeed else { continue }
             return brake.t[i]
         }

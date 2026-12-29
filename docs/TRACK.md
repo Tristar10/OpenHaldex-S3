@@ -9,7 +9,9 @@ Replaces RaceChrono at an event. Status is at the end.
 1. Dragy, TT-Engine and the Osmo on. Open Track, tap **Start session**. The first time,
    accept the phone on the camera's screen.
 2. Drive. The lines from the walk start and end each run. Without a walk, the first run sets them.
-   The camera records from the start line to 3 s after the finish.
+   The camera starts as you pull up: 20 m before the start line on the first run, then 10 m around
+   where the car stood for the last run. Holding brake and gas while stopped starts it too. It stops 5 s
+   after the finish, or once the car stands still there. The page says RECORDING in red, or NOT RECORDING in yellow with the reason.
 3. After the run the page shows the time, one thing to change next, the map and every corner.
 4. **Get videos from the Osmo** under Video fetches the small copy of each run's clip. The
    first time, the app shows the camera's Wi-Fi name and password to join in Settings. Once

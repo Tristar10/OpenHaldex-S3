@@ -48,6 +48,10 @@ final class TrackSession: ObservableObject {
     private var carSeen: [UInt32: Double] = [:]
     private var carCount = 0
     private var cameraByUs = false
+    /// Seconds the camera hasn't been recording although we asked.
+    private var cameraSilent = 0
+    /// At staging or on course: the camera should be recording now.
+    @Published private(set) var filming = false
     private var cameraStart: Double?
     private var cameraStop: Double?
     private var raw: FileHandle?
@@ -78,6 +82,7 @@ final class TrackSession: ObservableObject {
         scout = course?.walk != nil && runs.isEmpty ? RunDetector() : nil
         message = nil
         detector = RunDetector(course: course)
+        detector.staging = lastStaging
         sync = ClockSync()
         car = [:]
         cameraStart = nil
@@ -101,6 +106,7 @@ final class TrackSession: ObservableObject {
         guard active else { return }
         active = false
         onCourse = false
+        filming = false
         endCues()
         sound.stop()
         ticker?.cancel()
@@ -133,6 +139,9 @@ final class TrackSession: ObservableObject {
         let now = Date().timeIntervalSince1970
         let missing = CarPacket.pids.filter { now - (carSeen[$0] ?? 0) > 3 }
         if !missing.isEmpty { engine?.requestFastData(missing) }
+        // Refused, or the connection dropped: let the next position ask again.
+        cameraSilent = cameraByUs && camera.state == .ready && !camera.recording ? cameraSilent + 1 : 0
+        if cameraSilent >= 6 { cameraByUs = false; cameraSilent = 0 }
     }
 
     // MARK: Data in
@@ -158,8 +167,9 @@ final class TrackSession: ObservableObject {
         rawBuffer += String(format: "G,%.3f,%.7f,%.7f,%.3f,%.2f,%.2f,%d,%d\n", f.time, f.lat, f.lon, f.speed, f.heading, f.hAcc, f.sats, f.good ? 1 : 0)
 
         if f.good, f.speed > 3 { inCar = true }
+        let launching = f.good && detector.state == .waiting && bothPedals(f)
         // Not for someone standing at the start with the Dragy in a pocket.
-        if f.good, inCar || carConnected, detector.staged(f) {
+        if launching || f.good && (inCar || carConnected) && detector.staged(f) {
             // The next run comes first.
             clips.cancel()
             startCamera()
@@ -189,7 +199,8 @@ final class TrackSession: ObservableObject {
             dropCamera()
         case nil:
             // Staged, but then drove off somewhere else.
-            if cameraByUs, detector.state == .waiting, let c = course, c.start.distance(f) > 100 {
+            if cameraByUs, detector.state == .waiting,
+               course.map({ $0.start.distance(f) > 100 }) ?? (now - (cameraStart ?? now) > 180) {
                 dropCamera()
             }
         }
@@ -265,7 +276,17 @@ final class TrackSession: ObservableObject {
         cameraStop = nil
     }
 
+    /// Standing with brake and gas held together, by the newest car data.
+    private func bothPedals(_ f: GPSFix) -> Bool {
+        func latest(_ c: CarChannel) -> Double {
+            guard let s = car[c], let t = s.t.last, let v = s.v.last, abs(f.time - t) < 0.5 else { return 0 }
+            return v
+        }
+        return f.speed < RunDetector.stopSpeed && latest(.brake) >= SavedRun.heldBrake && latest(.throttle) >= SavedRun.heldGas
+    }
+
     private func startCamera() {
+        if autoCamera, !filming { filming = true }
         guard autoCamera, !cameraByUs, camera.state == .ready, !camera.recording else { return }
         cameraByUs = true
         cameraStart = now
@@ -274,6 +295,7 @@ final class TrackSession: ObservableObject {
     }
 
     private func stopCamera() {
+        if filming { filming = false }
         guard cameraByUs else { return }
         cameraByUs = false
         cameraStop = now
@@ -451,6 +473,8 @@ final class TrackSession: ObservableObject {
         refreshReport()
     }
 
+    private var lastStaging: GPSFix? { runs.lazy.reversed().compactMap { $0.staging?.spot }.first }
+
     private func setPlan(_ p: CuePlan?) {
         // A cue turned off for this corner stays off only as long as it is the same cue.
         cuesMuted.formIntersection(p?.cues.map(\.id) ?? [])
@@ -458,6 +482,8 @@ final class TrackSession: ObservableObject {
     }
 
     func refreshReport() {
+        // Also after a line moved or a run was deleted.
+        detector.staging = lastStaging
         reportTask?.cancel()
         guard let id = selected ?? runs.last?.id else { report = nil; setPlan(nil); return }
         let latest = runs.last { !$0.skip }?.id

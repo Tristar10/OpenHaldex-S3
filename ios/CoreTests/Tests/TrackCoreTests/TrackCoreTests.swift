@@ -155,7 +155,7 @@ final class RunTests: XCTestCase {
         for f in f2 { if case .finished(let p)? = d.push(f) { done = p; at = f.time } }
         let t2 = try XCTUnwrap(CourseBuilder.cut(try XCTUnwrap(done), c))
         XCTAssertEqual(t2.finish - t2.start, t1.finish - t1.start, accuracy: 0.1)
-        XCTAssertLessThan(at - t2.finish, 3.2, "reported right after the line, not when the car stops")
+        XCTAssertLessThan(at - t2.finish, 5.2, "reported right after the line, not when the car stops")
     }
 
     /// The three runs behind "Show an example"; TRACK_OUT gets them for the coach (see CoreTests/coach.test.mjs).
@@ -356,6 +356,42 @@ final class WalkTests: XCTestCase {
         for x in f { if case .finished(let q)? = d.push(x) { done = q } }
         let p = try XCTUnwrap(done), c = try XCTUnwrap(CourseBuilder.guess(from: p, id: "c")), cut = try XCTUnwrap(CourseBuilder.cut(p, c))
         XCTAssertNotNil(SavedRun(id: "r", day: "", courseId: "c", fixes: p.fixes, car: [:], start: cut.start, finish: cut.finish).staging)
+    }
+
+    func testRunCountsWhenTheCarStopsRightAfterTheFinish() throws {
+        let f = SampleDrive.fixes(from: 1000), i = f.firstIndex { $0.time >= 1025 }!
+        let c = Course(id: "c", start: CourseBuilder.gate(f, f.firstIndex { $0.time >= 1005 }!), finish: CourseBuilder.gate(f, i))
+        var d = RunDetector(course: c), done: (Pass, Double)?
+        for x in f[...(i + 25)] { if case .finished(let p)? = d.push(x) { done = (p, x.time) } }
+        XCTAssertNil(done?.1)
+        var x = f[i + 25]
+        x.speed = 0
+        for _ in 0..<100 where done == nil { x.time += 0.04; if case .finished(let p)? = d.push(x) { done = (p, x.time) } }
+        let cut = try XCTUnwrap(CourseBuilder.cut(try XCTUnwrap(done).0, c))
+        XCTAssertEqual(cut.finish, 1025, accuracy: 0.1)
+        XCTAssertLessThan(done!.1 - cut.finish, 3.3)
+    }
+
+    func testCameraStartsWhenPullingUpToStaging() {
+        let deg = 6371000 * Double.pi / 180
+        // The line is at 0, driven north. y: metres north of it, x: east.
+        func at(_ y: Double, _ x: Double = 0, _ v: Double = 2) -> GPSFix {
+            GPSFix(time: 0, lat: 30 + y / deg, lon: -95 + x / (deg * cos(30 * .pi / 180)), speed: v, heading: 0, hAcc: 1, sats: 20, good: true)
+        }
+        let line = Gate(lat: 30, lon: -95, heading: 0)
+        var d = RunDetector(course: Course(id: "c", start: line, finish: line))
+        XCTAssertFalse(d.staged(at(-22)))
+        XCTAssertTrue(d.staged(at(-19)))
+        XCTAssertFalse(d.staged(at(-19, 0, 8)))
+        // Stood 8 m before the line last time.
+        d.staging = at(-8)
+        XCTAssertFalse(d.staged(at(-19)))
+        XCTAssertTrue(d.staged(at(-17.5)))
+        XCTAssertTrue(d.staged(at(-8, 9)))
+        XCTAssertFalse(d.staged(at(-14, 11)))
+        XCTAssertTrue(d.staged(at(-5, 11)))
+        XCTAssertFalse(d.staged(at(-5, 14)))
+        XCTAssertFalse(RunDetector().staged(at(-1)))
     }
 
     func testSpacingShowsASlalomGettingTighter() {
