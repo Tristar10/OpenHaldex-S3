@@ -13,23 +13,30 @@ final class ConnectionTest: ObservableObject {
     @Published private(set) var download = Step.waiting
     @Published private(set) var clip: URL?
 
+    private let session: TrackSession
     private let gps: GpsLink, camera: OsmoLink, clips: ClipFetcher
     private var task: Task<Void, Never>?
+    /// The newest Osmo test, also of a page that was left, which may still be letting go of the camera.
+    private static var latest: Task<Void, Never>?
+    /// Told to record, and not yet known to have stopped.
+    private var mayRecord = false
 
     init(session: TrackSession) {
+        self.session = session
         gps = session.gps
         camera = session.camera
         clips = session.clips
     }
 
     func toggleGPS() {
+        guard testingGPS || !session.active else { return }
         testingGPS.toggle()
         LinkLog.shared.add("test", testingGPS ? "Dragy test on" : "Dragy test off")
-        testingGPS ? gps.start() : gps.stop()
+        if testingGPS { gps.start() } else if !session.active { gps.stop() }
     }
 
     func startCamera() {
-        guard !testingCamera, !clips.busy else { return }
+        guard !testingCamera, !clips.busy, !session.active else { return }
         testingCamera = true
         connect = .running("Searching. Is the Osmo on?")
         record = .waiting
@@ -37,29 +44,55 @@ final class ConnectionTest: ObservableObject {
         clip = nil
         LinkLog.shared.add("test", "Osmo test started")
         UIApplication.shared.isIdleTimerDisabled = true
-        task = Task { [weak self] in await self?.cameraSteps() }
+        let before = Self.latest
+        task = Task { [weak self] in
+            await before?.value
+            await self?.cameraSteps()
+        }
+        Self.latest = task
     }
 
-    /// Also when the page is left.
+    /// When the page is left.
     func stop() {
         if testingGPS { toggleGPS() }
+        stopCamera()
+    }
+
+    func stopCamera() {
         guard testingCamera else { return }
         if clips.busy { clips.cancel() }
         task?.cancel()
     }
 
     private func cameraSteps() async {
+        session.cameraLent = true
         await runSteps()
-        if camera.recording { camera.record(false); try? await Task.detached { try await Task.sleep(nanoseconds: 1_500_000_000) }.value }
-        camera.stop()
+        if mayRecord { await endRecording() }
+        session.cameraLent = false
+        // A session started meanwhile keeps the remote.
+        if !(session.active && session.autoCamera) { camera.stop() }
         func ended(_ s: Step) -> Step { if case .running = s { return .failed("Stopped.") } else { return s } }
         connect = ended(connect)
         record = ended(record)
         download = ended(download)
         LinkLog.shared.add("test", "connect \(connect), record \(record), download \(download)")
         LinkLog.shared.add("test", "Osmo test ended")
-        UIApplication.shared.isIdleTimerDisabled = false
+        UIApplication.shared.isIdleTimerDisabled = session.active
         testingCamera = false
+    }
+
+    /// Also when the test was stopped before the camera said it is recording, or the
+    /// connection was lost since: then it waits a while for the remote to come back.
+    private func endRecording() async {
+        func pause() async { try? await Task.detached { try await Task.sleep(nanoseconds: 100_000_000) }.value }
+        let back = Date().addingTimeInterval(10)
+        while camera.state != .ready, camera.state != .off, camera.state != .rejected, Date() < back { await pause() }
+        guard camera.state == .ready else { return }
+        camera.record(false)
+        // At least 1.5 s, as an unconfirmed start doesn't show in `recording`. The remote repeats the command until 4.5 s.
+        let sent = Date()
+        while -sent.timeIntervalSinceNow < (camera.recording ? 5 : 1.5) { await pause() }
+        mayRecord = false
     }
 
     /// Looks every 0.1 s until true. False when time is up or the test was stopped.
@@ -90,6 +123,7 @@ final class ConnectionTest: ObservableObject {
         connect = .ok(camera.name)
 
         record = .running("Starting")
+        mayRecord = true
         camera.record(true)
         let started = Date().timeIntervalSince1970
         guard await wait(7, for: { camera.recording || camera.problem != nil }), camera.recording else {
@@ -101,10 +135,11 @@ final class ConnectionTest: ObservableObject {
         guard !Task.isCancelled else { return }
         camera.record(false)
         let seconds = Date().timeIntervalSince1970 - started
-        guard await wait(7, for: { !camera.recording || camera.problem != nil }), !camera.recording else {
+        guard await wait(7, for: { !camera.recording || camera.problem != nil }), !camera.recording, camera.state == .ready else {
             if !Task.isCancelled { record = .failed(camera.problem ?? "The camera didn't stop recording.") }
             return
         }
+        mayRecord = false
         record = .ok("Started and stopped")
 
         download = .running("Closing the clip")
@@ -129,6 +164,7 @@ final class ConnectionTest: ObservableObject {
 
 struct ConnectionTestView: View {
     @StateObject private var test: ConnectionTest
+    @ObservedObject private var session: TrackSession
     @ObservedObject private var gps: GpsLink
     @ObservedObject private var clips: ClipFetcher
     @State private var log: URL?
@@ -136,6 +172,7 @@ struct ConnectionTestView: View {
 
     init(session: TrackSession) {
         _test = StateObject(wrappedValue: ConnectionTest(session: session))
+        self.session = session
         gps = session.gps
         clips = session.clips
     }
@@ -143,7 +180,7 @@ struct ConnectionTestView: View {
     var body: some View {
         ThemedList {
             Section {
-                Button(test.testingGPS ? "Stop" : "Test the Dragy") { test.toggleGPS() }.font(.headline)
+                Button(test.testingGPS ? "Stop" : "Test the Dragy") { test.toggleGPS() }.font(.headline).disabled(session.active)
                 if test.testingGPS {
                     row("Connected", gps.state == .ready ? .ok(gps.name + (gps.battery.map { ", \($0)% battery" } ?? ""))
                         : gps.state == .off ? .failed("Bluetooth is off or not allowed for OpenHaldex.") : .running("Searching. Is the Dragy on?"))
@@ -156,7 +193,7 @@ struct ConnectionTestView: View {
             } footer: { Text("Do this outside. A cold start can take a minute or two.") }
 
             Section {
-                Button(test.testingCamera ? "Stop" : "Test the Osmo") { test.testingCamera ? test.stop() : test.startCamera() }.font(.headline)
+                Button(test.testingCamera ? "Stop" : "Test the Osmo") { test.testingCamera ? test.stopCamera() : test.startCamera() }.font(.headline).disabled(session.active)
                 if test.testingCamera || test.connect != .waiting {
                     row("Connected", test.connect)
                     row("Records", test.record)

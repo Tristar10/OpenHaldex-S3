@@ -23,6 +23,8 @@ final class TrackSession: ObservableObject {
     let gps = GpsLink()
     let camera = OsmoLink()
     let clips = ClipFetcher()
+    /// The connection test is using the camera.
+    var cameraLent = false
 
     private weak var engine: EngineLink?
     private var detector = RunDetector()
@@ -84,7 +86,7 @@ final class TrackSession: ObservableObject {
         // Leave the camera a moment to get the stop command.
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
-            if self?.active == false { self?.camera.stop() }
+            if self?.active == false, self?.cameraLent == false { self?.camera.stop() }
         }
         flushRaw()
         try? raw?.close()
@@ -186,7 +188,7 @@ final class TrackSession: ObservableObject {
 
     /// Fetches the videos of this course's runs that aren't on the phone yet.
     func getClips(joinWithin: Double = 300) {
-        guard !example, !onCourse, !cameraByUs, !clips.busy else { return }
+        guard !example, !onCourse, !cameraByUs, !cameraLent, !clips.busy else { return }
         let last = runs.last?.id
         let wants = runs.compactMap { r -> ClipFetcher.Want? in
             guard r.clip == nil, let a = r.cameraStart, let b = r.cameraStop else { return nil }

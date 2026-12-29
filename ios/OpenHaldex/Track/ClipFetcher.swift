@@ -36,6 +36,13 @@ final class ClipFetcher: ObservableObject {
     var trusted: Bool { UserDefaults.standard.bool(forKey: "osmoClipsWorked") }
 
     private var task: Task<Void, Never>?
+    private var background = UIBackgroundTaskIdentifier.invalid
+
+    private func endBackground() {
+        guard background != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(background)
+        background = .invalid
+    }
 
     /// `save` gets each file as it arrives, `done` always runs once at the end.
     func start(_ wants: [Want], taken: Set<String>, joinWithin: Double,
@@ -72,9 +79,9 @@ final class ClipFetcher: ObservableObject {
                       save: (String, String, URL) -> Void) async throws {
         phase = .bluetooth
         // Keeps the messages to the camera going for a while when the person is in Settings.
-        let app = UIApplication.shared
-        let background = app.beginBackgroundTask(withName: "Osmo clips")
-        defer { app.endBackgroundTask(background) }
+        // iOS ends the app if this isn't given back when the time is up.
+        background = UIApplication.shared.beginBackgroundTask(withName: "Osmo clips") { [weak self] in self?.endBackground() }
+        defer { endBackground() }
         // The remote has just let go of the camera; let it notice.
         try await Task.sleep(nanoseconds: 1_000_000_000)
         let keys = OsmoKeys()
