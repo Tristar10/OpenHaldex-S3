@@ -79,17 +79,19 @@ enum VideoCoachRequest {
 
     /// The run in numbers. No position on Earth and no name of anyone.
     static func facts(_ r: CoachReport, cones: Int) -> [String: Any] {
-        func mph(_ v: Double) -> Double { (v * 22.3694).rounded() / 10 }
+        // As a decimal: a Double is written with all its digits, like 30.524999999999999.
+        func number(_ v: Double, _ digits: Int) -> NSDecimalNumber { NSDecimalNumber(string: String(format: "%.\(digits)f", v)) }
+        func mph(_ v: Double) -> NSDecimalNumber { number(v * 2.23694, 1) }
         var out: [String: Any] = ["conesHit": cones]
-        if let t = r.time { out["seconds"] = t }
+        if let t = r.time { out["seconds"] = number(t, 3) }
         if let c = r.compared, c > 1 {
             out["runsCompared"] = c
-            if let b = r.best { out["bestSeconds"] = b }
+            if let b = r.best { out["bestSeconds"] = number(b, 3) }
         } else { out["note"] = "First run on this course, nothing to compare with yet." }
         out["phoneAdvice"] = (r.plan ?? []).map { ["corner": $0.corner, "title": $0.title, "why": $0.why, "how": $0.how] as [String: Any] }
         out["corners"] = (r.sections ?? []).map { s -> [String: Any] in
             var c: [String: Any] = ["corner": s.n, "turn": s.turn, "bestOfAllRuns": s.isBest]
-            if let l = s.loss { c["secondsLostToBest"] = l }
+            if let l = s.loss { c["secondsLostToBest"] = number(l, 2) }
             if let v = s.slowest { c["slowestMph"] = mph(v) }
             if let v = s.bestSlowest { c["slowestMphOnBest"] = mph(v) }
             return c

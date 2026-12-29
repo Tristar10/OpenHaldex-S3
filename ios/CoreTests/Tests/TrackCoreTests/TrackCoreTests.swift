@@ -920,6 +920,10 @@ final class VideoCoachTests: XCTestCase {
         XCTAssertFalse(text.contains("12.34") || text.contains("98.76"))
         XCTAssertTrue(text.contains("Brake later"))
         let page = try VideoCoachRequest.page(facts: VideoCoachRequest.facts(r, cones: 1))
+        var odd = r
+        odd.time = 30.524999999999999
+        XCTAssertTrue(try VideoCoachRequest.page(facts: VideoCoachRequest.facts(odd, cones: 0)).contains("30.525"))
+        XCTAssertNil(page.range(of: #"\.\d{4,}"#, options: .regularExpression))
         XCTAssertTrue(page.contains("Brake later") && !page.contains("12.34") && !page.contains("unclear:"))
         if let out = ProcessInfo.processInfo.environment["TRACK_OUT"] { try body.write(to: URL(fileURLWithPath: out + "/request.json")) }
     }
