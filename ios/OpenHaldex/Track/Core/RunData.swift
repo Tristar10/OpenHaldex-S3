@@ -115,25 +115,11 @@ struct SavedRun: Codable, Identifiable {
     func coachRun() -> [String: Any] {
         let hz = 20.0, n = Int(time * hz) + 1
         let grid = (0..<n).map { start + Double($0) / hz }
-        let t = fixes.map(\.time)
+        let t = fixes.map(\.time), m = motion(grid)
         func at(_ y: [Double]) -> [Double] { Self.interp(grid, t, y) }
-        let v = at(fixes.map(\.speed))
-        // Unwrap the heading before differentiating, or 359 -> 1 reads as a spin.
-        var h: [Double] = []
-        for f in fixes {
-            guard let last = h.last else { h.append(f.heading); continue }
-            h.append(last + (f.heading - last).remainder(dividingBy: 360))
-        }
-        let heading = at(h)
-        func rate(_ a: [Double], _ i: Int) -> Double {
-            let lo = max(0, i - 2), hi = min(n - 1, i + 2)
-            return hi > lo ? (a[hi] - a[lo]) * hz / Double(hi - lo) : 0
-        }
         var ch: [String: [Double]] = [
-            "lat": at(fixes.map(\.lat)), "lon": at(fixes.map(\.lon)), "v": v,
-            "ax": (0..<n).map { rate(v, $0) / 9.80665 },
-            // Left-hand corners are positive, as in RaceChrono's exports.
-            "ay": (0..<n).map { -v[$0] * rate(heading, $0) * .pi / 180 / 9.80665 },
+            "lat": at(fixes.map(\.lat)), "lon": at(fixes.map(\.lon)), "v": m.v,
+            "ax": m.ax, "ay": m.ay,
         ]
         let names: [(String, CarChannel)] = [
             ("thr", .throttle), ("brk", .brake), ("steer", .steer), ("can_v", .speed), ("rpm", .rpm), ("abs", .abs),
@@ -157,7 +143,26 @@ struct SavedRun: Codable, Identifiable {
     }
 
     /// The channel was alive for the whole run, without a hole of over a second.
-    private func covers(_ t: [Double]) -> Bool {
+    /// Speed (m/s) and acceleration (g, forward and to the left) at evenly spaced times.
+    func motion(_ grid: [Double]) -> (v: [Double], ax: [Double], ay: [Double]) {
+        let t = fixes.map(\.time), n = grid.count, step = n > 1 ? grid[1] - grid[0] : 1
+        let v = Self.interp(grid, t, fixes.map(\.speed))
+        // Unwrap the heading before differentiating, or 359 -> 1 reads as a spin.
+        var h: [Double] = []
+        for f in fixes {
+            guard let last = h.last else { h.append(f.heading); continue }
+            h.append(last + (f.heading - last).remainder(dividingBy: 360))
+        }
+        let heading = Self.interp(grid, t, h)
+        func rate(_ a: [Double], _ i: Int) -> Double {
+            let lo = max(0, i - 2), hi = min(n - 1, i + 2)
+            return hi > lo ? (a[hi] - a[lo]) / (step * Double(hi - lo)) : 0
+        }
+        // Left-hand corners are positive, as in RaceChrono's exports.
+        return (v, (0..<n).map { rate(v, $0) / 9.80665 }, (0..<n).map { -v[$0] * rate(heading, $0) * .pi / 180 / 9.80665 })
+    }
+
+    func covers(_ t: [Double]) -> Bool {
         let s = t.filter { $0 > start - 1 && $0 < finish + 1 }
         guard let a = s.first, let b = s.last, a < start + 1, b > finish - 1 else { return false }
         return zip(s, s.dropFirst()).allSatisfy { $1 - $0 < 1.5 }

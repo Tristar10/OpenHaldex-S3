@@ -560,6 +560,110 @@ final class CueTests: XCTestCase {
     }
 }
 
+final class OverlayTests: XCTestCase {
+    /// The example drive with made-up car data, to look at every gauge.
+    static func demo(car: Bool = true) throws -> SavedRun {
+        let f = SampleDrive.fixes(from: 1000)
+        var d = RunDetector(), done: Pass?
+        for x in f { if case .finished(let p)? = d.push(x) { done = p } }
+        let p = try XCTUnwrap(done), c = try XCTUnwrap(CourseBuilder.guess(from: p, id: "c")), cut = try XCTUnwrap(CourseBuilder.cut(p, c))
+        var r = SavedRun(id: "r", day: "", courseId: "c", fixes: p.fixes, car: [:], start: cut.start, finish: cut.finish)
+        guard car else { return r }
+        let t = stride(from: p.fixes[0].time, through: p.fixes.last!.time, by: 1.0 / 16).map { $0 }, m = r.motion(t)
+        let gear = m.v.map { $0 < 8 ? 1.0 : $0 < 15 ? 2 : 3 }
+        func put(_ ch: CarChannel, _ v: [Double]) { r.car[ch.rawValue] = .init(t: t, v: v) }
+        put(.gear, gear)
+        put(.rpm, zip(m.v, gear).map { min(6900, max(900, $0 * [0, 760, 440, 300][Int($1)])) })
+        put(.throttle, m.ax.map { $0 > 0 ? min(100, 20 + $0 * 220) : 0 })
+        put(.brake, m.ax.map { $0 < -0.1 ? -$0 * 90 : 0 })
+        put(.steer, m.ay.map { -$0 * 110 })
+        put(.abs, m.ax.map { $0 < -0.45 ? 1 : 0 })
+        put(.esp, m.ay.map { _ in 0 })
+        put(.lock, m.ax.map { min(100, max(0, $0 * 200)) })
+        return r
+    }
+
+    func testFrames() throws {
+        let r = try Self.demo(), d = OverlayData(r, delta: RunDelta(run: "x", t: [0, r.time], d: [0, 0.8]), rival: "run 2")
+        var f = d.frame(at: -0.5)
+        XCTAssertEqual(f.phase, .before)
+        XCTAssertEqual(f.time, 0)
+        XCTAssertNil(f.delta)
+        f = d.frame(at: r.time / 2)
+        XCTAssertEqual(f.phase, .running)
+        XCTAssertEqual(try XCTUnwrap(f.delta), 0.4, accuracy: 0.001)
+        let i = r.fixes.firstIndex { $0.time >= r.start + r.time / 2 }!
+        XCTAssertEqual(f.mph, r.fixes[i].speed * 2.23694, accuracy: 0.5)
+        XCTAssertTrue((1...3).contains(try XCTUnwrap(f.gear)))
+        f = d.frame(at: r.time + 60)
+        XCTAssertEqual(f.phase, .finished)
+        XCTAssertEqual(f.time, r.time)
+        XCTAssertEqual(try XCTUnwrap(f.delta), 0.8, accuracy: 0.001)
+        // The wheel turns the right way whatever sign the car sends.
+        var other = r
+        other.car["steer"]!.v = r.car["steer"]!.v.map { -$0 }
+        for t in stride(from: 2.0, to: r.time, by: 1.5) {
+            let a = d.frame(at: t), b = OverlayData(other).frame(at: t)
+            XCTAssertEqual(try XCTUnwrap(a.steer), try XCTUnwrap(b.steer), accuracy: 0.01)
+            if abs(a.g.x) > 0.3 { XCTAssertGreaterThan(a.g.x * a.steer!, 0) }
+        }
+        // Without the car there are still speed, g and the map.
+        f = OverlayData(try Self.demo(car: false)).frame(at: 5)
+        XCTAssertNil(f.rpm)
+        XCTAssertNil(f.abs)
+        XCTAssertGreaterThan(f.mph, 10)
+    }
+
+    func testNothingLeavesThePicture() throws {
+        for car in [true, false] {
+            let r = try Self.demo(car: car), d = OverlayData(r, delta: RunDelta(run: "x", t: [0, r.time], d: [0, 0.8]), rival: "run 2")
+            for format in Overlay.Format.allCases {
+                for t in stride(from: -2.0, through: r.time + 3, by: 0.7) {
+                    let all = Overlay.shapes(d, d.frame(at: t), format, parts: Set(Overlay.Part.allCases))
+                    for s in all {
+                        guard case .box(let x, let y, let w, let h, _, _, _, _) = s else { continue }
+                        XCTAssertTrue(x >= 0 && y >= 0 && x + w <= format.size.w && y + h <= format.size.h, "\(format) \(s)")
+                        // The part of a Reel that captions and buttons cover.
+                        if format == .tall, w < 1000 { XCTAssertTrue(y + h <= 1600 && x + w <= 960, "\(s)") }
+                    }
+                }
+                XCTAssertTrue(format == .tall || Overlay.shapes(d, d.frame(at: 5), format, parts: []).isEmpty)
+            }
+        }
+    }
+
+    /// OVERLAY_OUT: writes pictures to look at.
+    func testWriteSVG() throws {
+        guard let out = ProcessInfo.processInfo.environment["OVERLAY_OUT"] else { throw XCTSkip("OVERLAY_OUT not set") }
+        for (name, car) in [("car", true), ("gps", false)] {
+            let r = try Self.demo(car: car), d = OverlayData(r, delta: RunDelta(run: "x", t: [0, r.time * 0.6, r.time], d: [0, -0.31, 0.22]), rival: "run 2")
+            for format in Overlay.Format.allCases {
+                // Mid-corner, hard on the brakes, finished.
+                let brake = stride(from: 2.0, to: r.time, by: 0.05).min { d.frame(at: $0).g.y < d.frame(at: $1).g.y }!
+                for (k, t) in [("a", r.time * 0.5), ("b", brake), ("c", r.time + 1)] {
+                    try Self.svg(Overlay.shapes(d, d.frame(at: t), format, parts: Set(Overlay.Part.allCases)), format.size)
+                        .write(toFile: "\(out)/\(name)-\(format.rawValue)-\(k).svg", atomically: true, encoding: .utf8)
+                }
+            }
+        }
+    }
+    static func svg(_ shapes: [OverlayShape], _ size: (w: Double, h: Double)) -> String {
+        func css(_ c: OverlayInk?) -> String { c.map { "rgba(\(Int($0.r * 255)),\(Int($0.g * 255)),\(Int($0.b * 255)),\($0.a))" } ?? "none" }
+        func pts(_ p: [OverlayPoint]) -> String { p.map { String(format: "%.1f,%.1f", $0.x, $0.y) }.joined(separator: " ") }
+        return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 \(size.w) \(size.h)'>" + shapes.map { s -> String in
+            switch s {
+            case .line(let p, let c, let w): return "<polyline points='\(pts(p))' fill='none' stroke='\(css(c))' stroke-width='\(w)' stroke-linecap='round' stroke-linejoin='round'/>"
+            case .area(let p, let c): return "<polygon points='\(pts(p))' fill='\(css(c))'/>"
+            case .box(let x, let y, let w, let h, let r, let fill, let edge, let width):
+                return "<rect x='\(x)' y='\(y)' width='\(w)' height='\(h)' rx='\(r)' fill='\(css(fill))' stroke='\(css(edge))' stroke-width='\(width)'/>"
+            case .disc(let p, let r, let c): return "<circle cx='\(p.x)' cy='\(p.y)' r='\(r)' fill='\(css(c))'/>"
+            case .text(let t, let x, let y, let size, let a, let c):
+                return "<text x='\(x)' y='\(y)' font-size='\(size)' text-anchor='\(a == .left ? "start" : a == .right ? "end" : "middle")' fill='\(css(c))'>\(t)</text>"
+            }
+        }.joined(separator: "\n") + "</svg>"
+    }
+}
+
 /// Replays real RaceChrono exports if TRACK_CSV_DIR points at a folder of them, and
 /// compares this code's times with RaceChrono's. Nobody's GPS tracks live in this repo.
 final class RealRunTests: XCTestCase {

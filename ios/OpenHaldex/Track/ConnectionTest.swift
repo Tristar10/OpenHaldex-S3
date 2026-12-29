@@ -198,6 +198,7 @@ struct ConnectionTestView: View {
                     row("Connected", test.connect)
                     row("Records", test.record)
                     row("Sends the clip", test.download)
+                    if test.clip != nil { row("Turns its Wi-Fi off", wifiOff) }
                     ClipProgress(clips: clips)
                     if let player { VideoPlayer(player: player).aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10)) }
                 }
@@ -230,6 +231,15 @@ struct ConnectionTestView: View {
     private var position: ConnectionTest.Step {
         guard let f = gps.shown else { return after(.ready, "Waiting") }
         return f.good ? .ok(String(format: "within %.1f ft, %d satellites", f.hAcc * 3.281, f.sats)) : .running("\(f.sats) satellites so far")
+    }
+
+    private var wifiOff: ConnectionTest.Step {
+        switch clips.wifi {
+        case .unknown: return .waiting
+        case .waiting: return .running("Everything is disconnected. Waiting up to 2 minutes for the camera.")
+        case .off(let s): return .ok("After \(s) seconds, by itself")
+        case .stillOn: return .failed("Still on after 2 minutes.")
+        }
     }
 
     private func row(_ title: String, _ step: ConnectionTest.Step) -> some View {

@@ -20,6 +20,9 @@ test('example runs give a report the app can show', () => {
     assert.equal(r.path.x.length, r.path.y.length);
     for (const s of r.sections) assert.ok(s.from < s.to && s.to <= r.path.x.length && Number.isFinite(s.x) && s.at >= 0 && s.at < run.time && typeof s.isBest === 'boolean');
     for (const s of r.sections) assert.ok(runs.some(q => q.id === s.bestRun) && s.bestAt >= 0 && (!s.isBest || s.bestAt === s.at));
+    const d = r.delta, other = runs.find(q => q.id === d.run);
+    assert.ok(d.run !== run.id && d.t.length === d.d.length && d.d.every(Number.isFinite));
+    assert.ok(Math.abs(d.d.at(-1) - (run.time - other.time)) < 0.1, `${d.d.at(-1)} ${run.time - other.time}`);
   }
   assert.equal(runs.filter(run => JSON.parse(js.coachReport(text, run.id)).isBest).length, 1);
   assert.ok(JSON.parse(js.coachReport(text, 'nope')).error);

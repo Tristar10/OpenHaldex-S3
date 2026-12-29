@@ -9,6 +9,8 @@ globalThis.coachReport = function (runsJson, focusId) {
   if (res.error) return JSON.stringify({ error: res.error });
   const on = res.on.get(focusId), step = Math.max(1, Math.round(on.x.length / 300));
   const pick = a => a.filter((_, i) => i % step === 0).map(v => +v.toFixed(2));
+  // Against the best other run, all along the course.
+  const other = res.pool.filter(r => r.id !== focusId).sort((a, b) => a.time - b.time)[0], onOther = other && res.on.get(other.id);
   const r2 = v => v == null || !Number.isFinite(v) ? null : +v.toFixed(2);
   return JSON.stringify({
     time: res.focus.time, best: res.fastest.time, isBest: res.fastest.id === focusId, ideal: +res.ideal.toFixed(3),
@@ -22,6 +24,7 @@ globalThis.coachReport = function (runsJson, focusId) {
       bestRun: s.bestRun, bestAt: r2(res.on.get(s.bestRun).t[s.a]),
     })),
     path: { x: pick(on.x), y: pick(on.y), lat: res.ref.o.lat, lon: res.ref.o.lon },
+    delta: onOther ? { run: other.id, t: pick(on.t), d: pick(on.t.map((v, i) => v - onOther.t[i])) } : null,
     cuePlan: res.first ? null : {
       lat: res.ref.o.lat, lon: res.ref.o.lon, x: res.ref.x.map(r2), y: res.ref.y.map(r2),
       t: on.t.map(v => +v.toFixed(3)), v: on.v.map(r2), cues: cuesFor(res, focusId),

@@ -15,7 +15,11 @@ final class ClipFetcher: ObservableObject {
         var started: Double, seconds: Double
         /// Nothing was filmed after it, so the newest clip can only be this one.
         var newest: Bool
+        /// The clip's name if it is known already, to get the full file instead of the small copy.
+        var full: String?
     }
+    /// Whether the camera's Wi-Fi went off after the last download.
+    enum WiFiEnd: Equatable { case unknown, waiting, off(after: Int), stillOn }
     enum Phase: Equatable {
         case idle, bluetooth, approve
         case join(name: String, password: String)
@@ -31,6 +35,8 @@ final class ClipFetcher: ObservableObject {
             else { LinkLog.shared.add("clips", "\(phase)") }
         }
     }
+    @Published private(set) var wifi = WiFiEnd.unknown
+    @Published private(set) var progress: Double?
     var busy: Bool { task != nil }
     /// It has worked before, so the phone knows the camera's Wi-Fi.
     var trusted: Bool { UserDefaults.standard.bool(forKey: "osmoClipsWorked") }
@@ -48,6 +54,8 @@ final class ClipFetcher: ObservableObject {
     func start(_ wants: [Want], taken: Set<String>, joinWithin: Double,
                save: @escaping (_ run: String, _ clip: String, _ file: URL) -> Void, done: @escaping () -> Void) {
         guard task == nil, !wants.isEmpty else { return }
+        watch?.cancel()
+        wifi = .unknown
         task = Task { [weak self] in
             guard let self else { return }
             do {
@@ -59,10 +67,35 @@ final class ClipFetcher: ObservableObject {
                 self.phase = Task.isCancelled ? .idle : .failed(Self.words(error))
             }
             self.task = nil
+            self.progress = nil
+            self.watchWiFi()
             done()
         }
     }
     func cancel() { task?.cancel() }
+
+    /// There is no known command that turns the camera's Wi-Fi off. It is up to the camera,
+    /// once nothing talks to it any more: `work` has closed Bluetooth and both Wi-Fi links by
+    /// now. An Action 5 does it by itself (Osmosis). This finds out what this one does.
+    private func watchWiFi() {
+        guard Self.onCameraWiFi() else { return }
+        wifi = .waiting
+        let since = Date()
+        watch = Task { [weak self] in
+            while -since.timeIntervalSinceNow < 120 {
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+                guard Self.onCameraWiFi() else {
+                    let s = Int(-since.timeIntervalSinceNow)
+                    LinkLog.shared.add("clips", "phone off the camera's Wi-Fi after \(s) s")
+                    self?.wifi = .off(after: s)
+                    return
+                }
+            }
+            LinkLog.shared.add("clips", "phone still on the camera's Wi-Fi after 2 minutes")
+            self?.wifi = .stillOn
+        }
+    }
+    private var watch: Task<Void, Never>?
 
     private struct Problem: Error { var text: String }
     private static func words(_ e: Error) -> String {
@@ -119,6 +152,10 @@ final class ClipFetcher: ObservableObject {
             LinkLog.shared.add("clips", "\(clips.count) on the camera, newest " + clips.sorted { $0.name > $1.name }.prefix(3).map { "\($0.name) \($0.seconds) s" }.joined(separator: ", "))
             var used = taken, jobs: [(Want, CameraClip)] = []
             for w in wants.reversed() {
+                if let name = w.full {
+                    if let c = clips.first(where: { $0.name == name }) { jobs.append((w, c)) }
+                    continue
+                }
                 guard let c = CameraClip.match(clips, started: w.started, seconds: w.seconds, taken: used, newest: w.newest) else { continue }
                 used.insert(c.name)
                 jobs.append((w, c))
@@ -130,7 +167,7 @@ final class ClipFetcher: ObservableObject {
             do {
                 for (i, (w, c)) in jobs.enumerated() {
                     phase = .downloading(i + 1, of: jobs.count)
-                    save(w.run, c.name, try await Self.download(c))
+                    save(w.run, c.name, try await self.download(c, full: w.full != nil))
                     UserDefaults.standard.set(true, forKey: "osmoClipsWorked")
                 }
             } catch {
@@ -152,18 +189,20 @@ final class ClipFetcher: ObservableObject {
         await Task.detached { await files.leave() }.value
     }
 
-    private static func download(_ c: CameraClip) async throws -> URL {
-        guard let url = c.url(proxy: true) else { throw Problem(text: "Unexpected clip name \(c.name).") }
+    private func download(_ c: CameraClip, full: Bool) async throws -> URL {
+        guard let url = c.url(proxy: !full) else { throw Problem(text: "Unexpected clip name \(c.name).") }
         let setup = URLSessionConfiguration.ephemeral
         setup.allowsCellularAccess = false
         setup.timeoutIntervalForRequest = 20
         let session = URLSession(configuration: setup)
         defer { session.finishTasksAndInvalidate() }
         var last: Error = Problem(text: "The camera didn't send the clip.")
+        let meter = Meter { [weak self] p in Task { @MainActor in if self?.busy == true { self?.progress = p } } }
+        defer { progress = nil }
         for attempt in 1...6 {
             try Task.checkCancellation()
             do {
-                let (file, reply) = try await session.download(from: url)
+                let (file, reply) = try await session.download(from: url, delegate: meter)
                 let code = (reply as? HTTPURLResponse)?.statusCode ?? 0
                 LinkLog.shared.add("clips", "\(url.absoluteString): \(code), \(reply.expectedContentLength) bytes")
                 if code == 200 { return file }
@@ -204,6 +243,23 @@ final class ClipFetcher: ObservableObject {
             if String(cString: host).hasPrefix("192.168.2.") { return true }
         }
         return false
+    }
+}
+
+/// How far a download is.
+private final class Meter: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let tell: @Sendable (Double) -> Void
+    private var watch: NSKeyValueObservation?
+    private var last = 0.0
+    init(_ tell: @escaping @Sendable (Double) -> Void) { self.tell = tell }
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        last = 0
+        watch = task.progress.observe(\.fractionCompleted) { [weak self] p, _ in
+            let f = p.fractionCompleted
+            guard let self, f - self.last >= 0.01 || f < self.last else { return }
+            self.last = f
+            self.tell(f)
+        }
     }
 }
 

@@ -193,12 +193,7 @@ struct TrackView: View {
     private func video(_ run: SavedRun) -> some View {
         ThemedSection("Video") {
             if let v = session.video(run) {
-                RunVideo(url: v.url, start: v.start, sections: session.report?.sections ?? []) { s in
-                    // The video of the best go at this corner, if that was another run.
-                    guard s.bestRun != run.id, let at = s.bestAt, let i = session.runs.firstIndex(where: { $0.id == s.bestRun }),
-                          let b = session.video(session.runs[i]) else { return nil }
-                    return .init(url: b.url, at: b.start + at, name: "Run \(i + 1), your best here")
-                }
+                RunVideo(session: session, run: run, name: "Run \((session.runs.firstIndex { $0.id == run.id } ?? 0) + 1)", url: v.url)
             }
             ClipProgress(clips: clips)
             if !clips.busy, run.clip == nil {

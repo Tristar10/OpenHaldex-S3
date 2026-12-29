@@ -20,6 +20,7 @@ struct CoachReport: Decodable, Equatable {
     var error: String?
     var time: Double?, best: Double?, isBest: Bool?, ideal: Double?, score: Int?, compared: Int?
     var warnings: [String]?, plan: [Item]?, sections: [Section]?, path: Path?, cuePlan: CuePlan?
+    var delta: RunDelta?
 }
 
 /// Runs coach.js, the same analysis as the web page, inside the app. No network.

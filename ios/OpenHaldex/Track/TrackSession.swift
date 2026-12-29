@@ -312,17 +312,26 @@ final class TrackSession: ObservableObject {
 
     /// Fetches the videos of this course's runs that aren't on the phone yet.
     func getClips(only: String? = nil, joinWithin: Double = 300) {
-        guard !example, !onCourse, !cameraByUs, !cameraLent, !clips.busy else { return }
         let last = runs.last?.id
         let wants = runs.compactMap { r -> ClipFetcher.Want? in
             guard r.clip == nil, only == nil || only == r.id, let a = r.cameraStart, let b = r.cameraStop else { return nil }
             return .init(run: r.id, started: a, seconds: b - a, newest: r.id == last)
         }
-        guard !wants.isEmpty else { return }
+        fetch(wants, joinWithin: joinWithin)
+    }
+    /// The camera's own file of a run that already has its small copy, for a video to share.
+    func getFullVideo(_ id: String) {
+        guard let r = runs.first(where: { $0.id == id }), let clip = r.clip, let a = r.cameraStart else { return }
+        fetch([.init(run: id, started: a, seconds: 0, newest: false, full: clip)], joinWithin: 300)
+    }
+    var canGetClips: Bool { !example && !onCourse && !cameraByUs && !cameraLent && !clips.busy && !camera.recording }
+
+    private func fetch(_ wants: [ClipFetcher.Want], joinWithin: Double) {
+        guard !wants.isEmpty, !example, !onCourse, !cameraByUs, !cameraLent, !clips.busy else { return }
         camera.stop()
         UIApplication.shared.isIdleTimerDisabled = true
         clips.start(wants, taken: Set(runs.compactMap(\.clip)), joinWithin: joinWithin) { [weak self] id, clip, file in
-            self?.keep(file, clip: clip, run: id)
+            self?.keep(file, clip: clip, run: id, full: wants.contains { $0.run == id && $0.full != nil })
         } done: { [weak self] in
             guard let self else { return }
             UIApplication.shared.isIdleTimerDisabled = self.active
@@ -330,12 +339,13 @@ final class TrackSession: ObservableObject {
         }
     }
 
-    private func keep(_ file: URL, clip: String, run id: String) {
+    private func keep(_ file: URL, clip: String, run id: String, full: Bool) {
         guard let i = runs.firstIndex(where: { $0.id == id }) else { return }
-        let to = Self.clipFile(runs[i])
+        let to = full ? Self.fullFile(runs[i]) : Self.clipFile(runs[i])
         do {
             try? FileManager.default.removeItem(at: to)
             try FileManager.default.moveItem(at: file, to: to)
+            guard !full else { objectWillChange.send(); return }
             runs[i].clip = clip
             save(runs[i])
         } catch { message = "Couldn't save the video: \(error.localizedDescription)" }
@@ -344,7 +354,12 @@ final class TrackSession: ObservableObject {
     private static func clipFile(_ r: SavedRun) -> URL { folder(r.day).appendingPathComponent("\(r.id).mp4") }
     func video(_ r: SavedRun) -> (url: URL, start: Double)? {
         guard r.clip != nil, let c = r.cameraStart else { return nil }
-        return (Self.clipFile(r), r.start - c)
+        return (Self.clipFile(r), r.start - c - UserDefaults.standard.double(forKey: OverlayPrefs.shift))
+    }
+    private static func fullFile(_ r: SavedRun) -> URL { folder(r.day).appendingPathComponent("\(r.id)_full.mp4") }
+    func fullVideo(_ r: SavedRun) -> (url: URL, start: Double)? {
+        guard let v = video(r), FileManager.default.fileExists(atPath: Self.fullFile(r).path) else { return nil }
+        return (Self.fullFile(r), v.start)
     }
 
     private func finished(_ pass: Pass) {

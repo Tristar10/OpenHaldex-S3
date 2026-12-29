@@ -93,13 +93,32 @@ share has every message from the devices, but no positions and no Wi-Fi password
 - iOS lets an app join a Wi-Fi by itself only with the Hotspot entitlement, which a free
   Apple team doesn't get as far as we know. So the person joins once, in Settings.
 
+- There is no known command that turns the camera's Wi-Fi off. As soon as the last file is here the app closes
+  the file link, the UDP link and Bluetooth. An Action 5 then puts its Wi-Fi to sleep (Osmosis). The test
+  page shows whether, and after how long, the phone falls off an Action 6's Wi-Fi.
+
+## Overlay
+
+- `Core/Overlay.swift` turns a run into frames of data and those into shapes. `OverlayPainter` draws the
+  shapes, the same way on the player and in exported videos. The tests write them as SVG with
+  `OVERLAY_OUT=<folder>`.
+- Three layouts: wide (1920 x 1080), small (the same with larger gauges, for the player on the phone) and
+  vertical (1080 x 1920, video on top and gauges below it, clear of the buttons of Reels, Shorts and TikTok).
+- Time and gap to the best other run at the same place on the course, rpm, gear, speed, steering, brake, gas,
+  ABS, ESP, how much the Haldex locks, g-force and course map. A channel the car didn't send isn't drawn.
+  The brake bar is full at the run's own highest pressure. Pink rpm starts at 6300, a guess to check.
+- **Overlay** next to the player switches it off or moves it in time, for all runs: how long the camera takes
+  to start after the command isn't known yet.
+- **Share video** makes an MP4 from 3 s before the start to 3 s after the finish, with sound, from the 720p copy or
+  from the camera's full file, which it can fetch first.
+
 ## Files
 
 `Documents/Track/<day>/` (Files app, On My iPhone, OpenHaldex): `r<ms>.json` per run with the raw
 samples, `course.json` with the lines, the walked path and every cone (position, GPS accuracy, the side it
 was passed on), `course_<id>.json` for an earlier course that day, `walk_course_<id>.json` with every
 position from the walk, `log_<time>.txt` with everything received, in case a run
-is missed. `r<ms>.mp4` is the run's video.
+is missed. `r<ms>.mp4` is the run's 720p video, `r<ms>_full.mp4` the camera's own file.
 Sharing a run gives RaceChrono's CSV v3 layout.
 
 ## Code
