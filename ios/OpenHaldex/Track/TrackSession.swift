@@ -22,6 +22,7 @@ final class TrackSession: ObservableObject {
 
     let gps = GpsLink()
     let camera = OsmoLink()
+    let clips = ClipFetcher()
 
     private weak var engine: EngineLink?
     private var detector = RunDetector()
@@ -31,6 +32,7 @@ final class TrackSession: ObservableObject {
     private var carCount = 0
     private var cameraByUs = false
     private var cameraStart: Double?
+    private var cameraStop: Double?
     private var raw: FileHandle?
     private var rawBuffer = ""
     private var ticker: Task<Void, Never>?
@@ -48,6 +50,7 @@ final class TrackSession: ObservableObject {
     func start() {
         guard !active else { return }
         if example { endExample() }
+        clips.cancel()
         load()
         active = true
         message = nil
@@ -126,7 +129,13 @@ final class TrackSession: ObservableObject {
         sync.fix(gpsTime: f.time, arrival: arrival)
         rawBuffer += String(format: "G,%.3f,%.7f,%.7f,%.3f,%.2f,%.2f,%d,%d\n", f.time, f.lat, f.lon, f.speed, f.heading, f.hAcc, f.sats, f.good ? 1 : 0)
 
-        if f.good, detector.staged(f) { startCamera() }
+        if f.good, detector.staged(f) {
+            // The next run comes first.
+            clips.cancel()
+            startCamera()
+        }
+        // The camera may have been busy with the last clip at the start.
+        if onCourse { startCamera() }
         switch detector.push(f) {
         case .launched:
             onCourse = true
@@ -139,6 +148,7 @@ final class TrackSession: ObservableObject {
             onCourse = false
             stopCamera()
             cameraStart = nil
+            cameraStop = nil
         case nil:
             // Staged, but then drove off somewhere else.
             if cameraByUs, detector.state == .waiting, let c = course, c.start.distance(f) > 100 { stopCamera() }
@@ -148,14 +158,61 @@ final class TrackSession: ObservableObject {
     private func startCamera() {
         guard autoCamera, !cameraByUs, camera.state == .ready, !camera.recording else { return }
         cameraByUs = true
-        cameraStart = Date().timeIntervalSince1970
+        cameraStart = now
+        cameraStop = nil
         camera.record(true)
     }
 
     private func stopCamera() {
         guard cameraByUs else { return }
         cameraByUs = false
+        cameraStop = now
         camera.record(false)
+    }
+
+    /// The phone's clock, brought to GPS time.
+    private var now: Double {
+        let t = Date().timeIntervalSince1970
+        return sync.gpsTime(arrival: t) ?? t
+    }
+
+    // MARK: Videos
+
+    /// Fetches the videos of this course's runs that aren't on the phone yet.
+    func getClips(joinWithin: Double = 300) {
+        guard !example, !onCourse, !cameraByUs, !clips.busy else { return }
+        let last = runs.last?.id
+        let wants = runs.compactMap { r -> ClipFetcher.Want? in
+            guard r.clip == nil, let a = r.cameraStart, let b = r.cameraStop else { return nil }
+            return .init(run: r.id, started: a, seconds: b - a, newest: r.id == last)
+        }
+        guard !wants.isEmpty else { return }
+        camera.stop()
+        UIApplication.shared.isIdleTimerDisabled = true
+        clips.start(wants, taken: Set(runs.compactMap(\.clip)), joinWithin: joinWithin) { [weak self] id, clip, file in
+            self?.keep(file, clip: clip, run: id)
+        } done: { [weak self] in
+            guard let self else { return }
+            UIApplication.shared.isIdleTimerDisabled = self.active
+            if self.active, self.autoCamera { self.camera.start() }
+        }
+    }
+
+    private func keep(_ file: URL, clip: String, run id: String) {
+        guard let i = runs.firstIndex(where: { $0.id == id }) else { return }
+        let to = Self.clipFile(runs[i])
+        do {
+            try? FileManager.default.removeItem(at: to)
+            try FileManager.default.moveItem(at: file, to: to)
+            runs[i].clip = clip
+            save(runs[i])
+        } catch { message = "Couldn't save the video: \(error.localizedDescription)" }
+    }
+
+    private static func clipFile(_ r: SavedRun) -> URL { folder(r.day).appendingPathComponent("\(r.id).mp4") }
+    func video(_ r: SavedRun) -> (url: URL, start: Double)? {
+        guard r.clip != nil, let c = r.cameraStart else { return nil }
+        return (Self.clipFile(r), r.start - c)
     }
 
     private func finished(_ pass: Pass) {
@@ -176,13 +233,22 @@ final class TrackSession: ObservableObject {
             if b > a { slice[ch.rawValue] = .init(t: Array(s.t[a...b]), v: Array(s.v[a...b])) }
         }
         let run = SavedRun(id: "r\(Int(cut.start * 1000))", day: Self.day(), courseId: c.id, fixes: pass.fixes, car: slice,
-                           start: cut.start, finish: cut.finish, gpsName: gps.name, cameraStart: cameraStart)
+                           start: cut.start, finish: cut.finish, gpsName: gps.name, cameraStart: cameraStart, cameraStop: cameraStop)
         cameraStart = nil
+        cameraStop = nil
         runs.append(run)
         save(run)
         message = nil
         selected = run.id
         refreshReport()
+        // By itself once it has worked by hand: before that, the phone doesn't know the camera's Wi-Fi.
+        guard autoCamera, clips.trusted, run.cameraStart != nil else { return }
+        Task { [weak self] in
+            // Let the camera confirm the stop and close its file.
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard let self, self.active, !self.camera.recording else { return }
+            self.getClips(joinWithin: 45)
+        }
     }
 
     // MARK: Runs and course
@@ -199,7 +265,10 @@ final class TrackSession: ObservableObject {
 
     func delete(_ id: String) {
         guard let r = runs.first(where: { $0.id == id }) else { return }
-        if !example { try? FileManager.default.removeItem(at: Self.url(r)) }
+        if !example {
+            try? FileManager.default.removeItem(at: Self.url(r))
+            if r.clip != nil { try? FileManager.default.removeItem(at: Self.clipFile(r)) }
+        }
         runs.removeAll { $0.id == id }
         if selected == id { selected = runs.last?.id }
         refreshReport()

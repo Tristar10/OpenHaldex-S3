@@ -18,7 +18,7 @@ test('example runs give a report the app can show', () => {
     assert.ok(r.score > 0 && r.score <= 100);
     assert.ok(r.plan[0].title && r.plan[0].why && r.plan[0].how && r.plan[0].loss >= 0.06);
     assert.equal(r.path.x.length, r.path.y.length);
-    for (const s of r.sections) assert.ok(s.from < s.to && s.to <= r.path.x.length && Number.isFinite(s.x) && typeof s.isBest === 'boolean');
+    for (const s of r.sections) assert.ok(s.from < s.to && s.to <= r.path.x.length && Number.isFinite(s.x) && s.at >= 0 && s.at < run.time && typeof s.isBest === 'boolean');
   }
   assert.equal(runs.filter(run => JSON.parse(js.coachReport(text, run.id)).isBest).length, 1);
   assert.ok(JSON.parse(js.coachReport(text, 'nope')).error);

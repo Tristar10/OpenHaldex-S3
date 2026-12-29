@@ -34,7 +34,7 @@ final class OsmoLink: NSObject, ObservableObject {
     private var lastStatus = Date.distantPast
     /// The record command waiting for the camera's answer.
     private var pending: (seq: UInt16, on: Bool, sent: Date, tries: Int)?
-    private static let savedKey = "osmoPeripheral"
+    nonisolated static let savedKey = "osmoPeripheral"
 
     /// Who this remote is. The camera remembers it, so it must stay the same.
     private let identity: (id: UInt32, mac: [UInt8]) = {

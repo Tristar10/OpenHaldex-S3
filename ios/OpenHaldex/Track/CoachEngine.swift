@@ -10,6 +10,8 @@ struct CoachReport: Decodable, Equatable {
     struct Section: Decodable, Equatable, Identifiable {
         var n: Int, turn: String, loss: Double?, slowest: Double?, bestSlowest: Double?
         var isBest: Bool, x: Double, y: Double, from: Int, to: Int
+        /// Seconds into the run.
+        var at: Double?
         var id: Int { n }
     }
     struct Path: Decodable, Equatable { var x: [Double], y: [Double] }

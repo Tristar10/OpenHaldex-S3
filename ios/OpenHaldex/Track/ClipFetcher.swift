@@ -1,0 +1,360 @@
+import CoreBluetooth
+import Foundation
+import Network
+import UIKit
+
+/// Gets the small copies (.LRF, 720p) of run videos off the Osmo: Bluetooth for the
+/// camera's Wi-Fi name and password, then its Wi-Fi for the files. See DJIMedia.
+///
+/// The app can't join the Wi-Fi by itself: Apple allows that only with a paid
+/// developer team. The person joins once in Settings, and iOS remembers it.
+@MainActor
+final class ClipFetcher: ObservableObject {
+    struct Want {
+        var run: String
+        var started: Double, seconds: Double
+        /// Nothing was filmed after it, so the newest clip can only be this one.
+        var newest: Bool
+    }
+    enum Phase: Equatable {
+        case idle, bluetooth, approve
+        case join(name: String, password: String)
+        case listing
+        case downloading(Int, of: Int)
+        case failed(String)
+    }
+
+    @Published private(set) var phase = Phase.idle
+    var busy: Bool { task != nil }
+    /// It has worked before, so the phone knows the camera's Wi-Fi.
+    var trusted: Bool { UserDefaults.standard.bool(forKey: "osmoClipsWorked") }
+
+    private var task: Task<Void, Never>?
+
+    /// `save` gets each file as it arrives, `done` always runs once at the end.
+    func start(_ wants: [Want], taken: Set<String>, joinWithin: Double,
+               save: @escaping (_ run: String, _ clip: String, _ file: URL) -> Void, done: @escaping () -> Void) {
+        guard task == nil, !wants.isEmpty else { return }
+        task = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.work(wants, taken: taken, joinWithin: joinWithin, save: save)
+                self.phase = .idle
+            } catch is CancellationError {
+                self.phase = .idle
+            } catch {
+                self.phase = Task.isCancelled ? .idle : .failed(Self.words(error))
+            }
+            self.task = nil
+            done()
+        }
+    }
+    func cancel() { task?.cancel() }
+
+    private struct Problem: Error { var text: String }
+    private static func words(_ e: Error) -> String {
+        switch e {
+        case let p as Problem: return p.text
+        case CameraLinkError.noAnswer: return "The camera doesn't answer over Wi-Fi. Is the phone on the camera's Wi-Fi, with Local Network allowed for OpenHaldex in Settings?"
+        case CameraLinkError.stale: return "The camera is still busy with an earlier connection. Try again in a minute."
+        case CameraLinkError.noList: return "The camera didn't send its list of clips. Try again."
+        default: return "The download failed: \(e.localizedDescription)"
+        }
+    }
+
+    private func work(_ wants: [Want], taken: Set<String>, joinWithin: Double,
+                      save: (String, String, URL) -> Void) async throws {
+        phase = .bluetooth
+        let keys = OsmoKeys()
+        defer { keys.close() }
+        let deadline = Date().addingTimeInterval(60)
+        while keys.name == nil || keys.password == nil {
+            try await Task.sleep(nanoseconds: 100_000_000)
+            phase = keys.asking ? .approve : .bluetooth
+            if let p = keys.problem { throw Problem(text: p) }
+            if Date() > deadline { throw Problem(text: "The camera didn't share its Wi-Fi. Is it on and close by?") }
+        }
+
+        if !Self.onCameraWiFi() {
+            phase = .join(name: keys.name ?? "", password: keys.password ?? "")
+            let end = Date().addingTimeInterval(joinWithin)
+            while !Self.onCameraWiFi() {
+                try await Task.sleep(nanoseconds: 500_000_000)
+                if Date() > end { throw Problem(text: "The phone didn't join the camera's Wi-Fi.") }
+            }
+        }
+
+        phase = .listing
+        await Self.poke()
+        let pipe = UdpPipe()
+        defer { pipe.close() }
+        let files = CameraFiles(pipe: pipe)
+        do {
+            try await files.open()
+            try await files.enterPlayback()
+            let clips = try await files.clips(.card) + files.clips(.builtIn)
+            var used = taken, jobs: [(Want, CameraClip)] = []
+            for w in wants.reversed() {
+                guard let c = CameraClip.match(clips, started: w.started, seconds: w.seconds, taken: used, newest: w.newest) else { continue }
+                used.insert(c.name)
+                jobs.append((w, c))
+            }
+            guard !jobs.isEmpty else { throw Problem(text: "None of the \(clips.count) clips on the camera fits these runs. Is the camera's clock right?") }
+
+            // The camera needs a sign of life every second, also during a download.
+            let hold = Task.detached { await files.hold() }
+            do {
+                for (i, (w, c)) in jobs.enumerated() {
+                    phase = .downloading(i + 1, of: jobs.count)
+                    save(w.run, c.name, try await Self.download(c))
+                    UserDefaults.standard.set(true, forKey: "osmoClipsWorked")
+                }
+            } catch {
+                hold.cancel()
+                await hold.value
+                throw error
+            }
+            hold.cancel()
+            await hold.value
+        } catch {
+            await Self.release(files)
+            throw error
+        }
+        await Self.release(files)
+    }
+
+    /// Back to filming, even when this task was cancelled for the next run.
+    private static func release(_ files: CameraFiles) async {
+        await Task.detached { await files.leave() }.value
+    }
+
+    private static func download(_ c: CameraClip) async throws -> URL {
+        guard let url = c.url(proxy: true) else { throw Problem(text: "Unexpected clip name \(c.name).") }
+        let setup = URLSessionConfiguration.ephemeral
+        setup.allowsCellularAccess = false
+        setup.timeoutIntervalForRequest = 20
+        let session = URLSession(configuration: setup)
+        defer { session.finishTasksAndInvalidate() }
+        var last: Error = Problem(text: "The camera didn't send the clip.")
+        for attempt in 1...6 {
+            try Task.checkCancellation()
+            do {
+                let (file, reply) = try await session.download(from: url)
+                let code = (reply as? HTTPURLResponse)?.statusCode ?? 0
+                if code == 200 { return file }
+                last = Problem(text: "The camera answered \(code) for the clip.")
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                last = error
+            }
+            // It also says "not found" when it is only busy (Osmosis).
+            try await Task.sleep(nanoseconds: UInt64(attempt) * 700_000_000)
+        }
+        throw last
+    }
+
+    /// The camera opens its file link only after a pairing message on this port.
+    private static func poke() async {
+        let how = NWParameters.tcp
+        how.requiredInterfaceType = .wifi
+        let c = NWConnection(host: .init(Datalink.host), port: .init(integerLiteral: Datalink.pokePort), using: how)
+        c.start(queue: .global())
+        c.send(content: Data(Duml.encode(DJIPairing.pair(identity: OsmoKeys.identity))), completion: .contentProcessed { _ in })
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        c.cancel()
+    }
+
+    /// The camera gives phones addresses in 192.168.2.x.
+    private static func onCameraWiFi() -> Bool {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0 else { return false }
+        defer { freeifaddrs(list) }
+        var next = list
+        while let i = next {
+            next = i.pointee.ifa_next
+            guard String(cString: i.pointee.ifa_name) == "en0", let a = i.pointee.ifa_addr, a.pointee.sa_family == UInt8(AF_INET) else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            getnameinfo(a, socklen_t(a.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
+            if String(cString: host).hasPrefix("192.168.2.") { return true }
+        }
+        return false
+    }
+}
+
+private final class UdpPipe: DatagramPipe, @unchecked Sendable {
+    private let link: NWConnection
+    private let lock = NSLock()
+    private var inbox: [[UInt8]] = []
+
+    init() {
+        let how = NWParameters.udp
+        // The camera's Wi-Fi has no internet, so iOS would rather use mobile data.
+        how.requiredInterfaceType = .wifi
+        link = NWConnection(host: .init(Datalink.host), port: .init(integerLiteral: Datalink.port), using: how)
+        link.start(queue: .global(qos: .userInitiated))
+        listen()
+    }
+    func close() { link.cancel() }
+
+    private func listen() {
+        link.receiveMessage { [weak self] data, _, _, error in
+            guard let self else { return }
+            if let data { self.lock.withLock { self.inbox.append([UInt8](data)) } }
+            if error == nil { self.listen() }
+        }
+    }
+    func send(_ b: [UInt8]) async { link.send(content: Data(b), completion: .contentProcessed { _ in }) }
+    func receive(ms: Int) async -> [[UInt8]] {
+        try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
+        return lock.withLock { defer { inbox = [] }; return inbox }
+    }
+}
+
+/// Asks the camera over Bluetooth for its Wi-Fi name and password, and keeps the
+/// Wi-Fi on until closed. The remote (OsmoLink) must have let go of the camera.
+@MainActor
+private final class OsmoKeys: NSObject {
+    private(set) var name: String?
+    private(set) var password: String?
+    private(set) var asking = false
+    private(set) var problem: String?
+
+    private var central: CBCentralManager?
+    private var camera: CBPeripheral?
+    private var arm: CBCharacteristic?
+    private var writer: CBCharacteristic?
+    private var paired = false, begun = false
+    private var loop: Task<Void, Never>?
+
+    /// The camera remembers this phone by it.
+    nonisolated static var identity: String {
+        let d = UserDefaults.standard
+        if let s = d.string(forKey: "osmoFilesIdentity") { return s }
+        let s = String(UUID().uuidString.lowercased().prefix(32))
+        d.set(s, forKey: "osmoFilesIdentity")
+        return s
+    }
+
+    override init() {
+        super.init()
+        central = CBCentralManager(delegate: self, queue: .main)
+    }
+
+    func close() {
+        loop?.cancel()
+        if let c = camera { central?.cancelPeripheralConnection(c) }
+        camera = nil
+    }
+
+    private func send(_ f: Duml.Frame) {
+        guard let c = camera, let w = writer else { return }
+        c.writeValue(Data(Duml.encode(f)), for: w, type: .withoutResponse)
+    }
+
+    /// The order and pauses of DJI's own app; messages sent back to back get lost.
+    private func begin() {
+        guard !begun else { return }
+        begun = true
+        loop = Task { [weak self] in
+            func pause(_ ms: UInt64) async { try? await Task.sleep(nanoseconds: ms * 1_000_000) }
+            await pause(200)
+            self?.send(DJIPairing.open)
+            await pause(150)
+            self?.send(DJIPairing.pair(identity: Self.identity))
+            var second = 0, woken = false
+            while !Task.isCancelled {
+                await pause(500)
+                guard let self, !Task.isCancelled else { return }
+                second += 1
+                if !self.paired {
+                    if !self.asking, second % 6 == 0 { self.send(DJIPairing.pair(identity: Self.identity)); await pause(150) }
+                } else if !woken {
+                    woken = true
+                    self.send(DJIPairing.wake)
+                    await pause(500)
+                } else if self.name == nil {
+                    self.send(DJIPairing.askName)
+                    await pause(150)
+                } else if self.password == nil {
+                    self.send(DJIPairing.askPassword)
+                    await pause(150)
+                }
+                if second % 2 == 0 { self.send(DJIPairing.keepAlive) }
+            }
+        }
+    }
+
+    private func received(_ f: Duml.Frame) {
+        if let a = DJIPairing.answer(f) { send(a) }
+        switch DJIPairing.event(f) {
+        case .paired: paired = true; asking = false
+        case .askingOnScreen: asking = true
+        case .name(let s): name = s
+        case .password(let s): password = s
+        case nil: break
+        }
+    }
+}
+
+extension OsmoKeys: CBCentralManagerDelegate, CBPeripheralDelegate {
+    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        MainActor.assumeIsolated {
+            guard central.state == .poweredOn else {
+                if central.state == .poweredOff || central.state == .unauthorized { self.problem = "Bluetooth is off." }
+                return
+            }
+            guard let s = UserDefaults.standard.string(forKey: OsmoLink.savedKey), let id = UUID(uuidString: s),
+                  let p = central.retrievePeripherals(withIdentifiers: [id]).first else {
+                self.problem = "Connect the camera first: start a session with the Osmo on and accept the phone on its screen."
+                return
+            }
+            self.camera = p
+            p.delegate = self
+            central.connect(p)
+        }
+    }
+    nonisolated func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
+        p.discoverServices([OsmoLink.service])
+    }
+    nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+        MainActor.assumeIsolated {
+            // The Wi-Fi often stays up without Bluetooth, so this only matters before the password is here.
+            guard self.camera != nil, self.password == nil else { return }
+            self.loop?.cancel()
+            self.begun = false
+            self.paired = false
+            central.connect(p)
+        }
+    }
+    nonisolated func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+        for s in p.services ?? [] where s.uuid == OsmoLink.service {
+            p.discoverCharacteristics([OsmoLink.notifyChar, OsmoLink.writeChar], for: s)
+        }
+    }
+    nonisolated func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        MainActor.assumeIsolated {
+            for c in service.characteristics ?? [] {
+                if c.uuid == OsmoLink.writeChar { self.writer = c }
+                if c.uuid == OsmoLink.notifyChar { self.arm = c }
+                // Both, or the camera takes every message and answers none.
+                p.setNotifyValue(true, for: c)
+            }
+        }
+    }
+    nonisolated func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
+        MainActor.assumeIsolated {
+            guard let arm = self.arm, arm.isNotifying, self.writer?.isNotifying == true || c.uuid == OsmoLink.writeChar else { return }
+            // DJI's app also writes 01 00 to the notify characteristic itself.
+            if arm.properties.contains(.write) { p.writeValue(Data([1, 0]), for: arm, type: .withResponse) } else { self.begin() }
+        }
+    }
+    nonisolated func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
+        MainActor.assumeIsolated { self.begin() }
+    }
+    nonisolated func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
+        MainActor.assumeIsolated {
+            guard let d = c.value else { return }
+            Duml.scan([UInt8](d)).forEach(self.received)
+        }
+    }
+}

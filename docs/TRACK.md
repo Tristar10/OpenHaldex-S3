@@ -10,6 +10,11 @@ Replaces RaceChrono at an event. Status is at the end.
    end each run. The camera records from the start line to 3 s after the finish.
 3. After the run the page shows the time, one thing to change next, the map and every corner.
 
+4. **Get videos from the Osmo** under Video fetches the small copy of each run's clip. The
+   first time, the app shows the camera's Wi-Fi name and password to join in Settings. Once
+   it has worked, the app fetches each clip by itself after the run. The corner buttons jump
+   to each corner in the clip.
+
 Nothing to press between runs. Add cones by hand.
 
 ## Data
@@ -19,6 +24,7 @@ Nothing to press between runs. Add cones by hand.
 | Dragy (DRGLT) | Bluetooth, Dragy's open protocol v0.1, u-blox NAV-PVT | 25 Hz in performance mode, else 10 Hz |
 | TT-Engine | its RaceChrono service 0x1FF8, PIDs 0xFFFF0001-0006 ([RACECHRONO_BLE.md](RACECHRONO_BLE.md)) | about 16/s each |
 | Osmo Action 4, 5 Pro, 6 | Bluetooth, DJI R SDK | start, stop, status |
+| Osmo clips | the camera's own Wi-Fi, as worked out by [Osmosis](https://github.com/KonradIT/osmosis) | 720p copies (.LRF) |
 
 - GPS samples carry the receiver's own time. Car packets get GPS time through the smallest
   delay seen in the last 30 s. The coach then lines up car speed and GPS speed.
@@ -28,11 +34,23 @@ Nothing to press between runs. Add cones by hand.
   permanent memory in the GPS chip. Dragy's own app does it.
 - The app never changes Haldex settings from this page.
 
+## Videos
+
+- DJI doesn't document this part. `Core/DJIMedia.swift` follows Osmosis' notes.
+- The steps: Bluetooth for the Wi-Fi name and password, join, UDP 9004 for the list of clips,
+  HTTP for the file, then back to filming.
+- A clip is matched to its run by length, and by the time in its name.
+- The next run comes first: a download stops when the car nears the start line, so the camera
+  can record again. The missing clip comes with the next fetch.
+- iOS lets an app join a Wi-Fi by itself only with the Hotspot entitlement, which a free
+  Apple team doesn't get as far as we know. So the person joins once, in Settings.
+
 ## Files
 
 `Documents/Track/<day>/` (Files app, On My iPhone, OpenHaldex): `r<ms>.json` per run with the raw
 samples, `course.json` with the lines, `log_<time>.txt` with everything received, in case a run
-is missed. Sharing a run gives RaceChrono's CSV v3 layout.
+is missed. `r<ms>.mp4` is the run's video.
+Sharing a run gives RaceChrono's CSV v3 layout.
 
 ## Code
 
@@ -49,5 +67,6 @@ After adding files: `cd ios && xcodegen generate`.
 
 - Timing: seven solo runs exported from RaceChrono, with its lines, agree within 0.024 s.
 - Not tried yet: a real Dragy, TT-Engine's fast feed in this app, a real Osmo, a real event.
-- Not built yet: downloading clips from the camera.
+- Not tried yet: downloading clips from a real camera. The conversation is tested against a
+  stand-in camera and against two real Action 6 clip lists published with Osmosis.
 - A sleeping camera can't be woken: iOS doesn't allow the broadcast DJI's remotes use.

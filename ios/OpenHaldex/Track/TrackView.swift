@@ -5,6 +5,7 @@ struct TrackView: View {
     @ObservedObject var session: TrackSession
     @ObservedObject private var gps: GpsLink
     @ObservedObject private var camera: OsmoLink
+    @ObservedObject private var clips: ClipFetcher
     @State private var askNewCourse = false
     @State private var csv: URL?
 
@@ -12,6 +13,7 @@ struct TrackView: View {
         self.session = session
         gps = session.gps
         camera = session.camera
+        clips = session.clips
     }
 
     private var focus: SavedRun? { session.runs.first { $0.id == session.selected } ?? session.runs.last }
@@ -59,7 +61,7 @@ struct TrackView: View {
                 Text("Camera")
                 Spacer()
                 if camera.recording { Circle().fill(Theme.pink).frame(width: 9, height: 9) }
-                Text(cameraText).foregroundStyle(.secondary).monospacedDigit()
+                Text(clips.busy ? "sending videos" : cameraText).foregroundStyle(.secondary).monospacedDigit()
             }
             if let p = camera.problem { Text(p).font(.footnote).foregroundStyle(.yellow) }
             if camera.state == .ready {
@@ -128,6 +130,7 @@ struct TrackView: View {
         } header: {
             SectionTitle("Run \((session.runs.firstIndex { $0.id == run.id } ?? 0) + 1)").textCase(nil)
         }
+        if run.cameraStart != nil { video(run) }
         if let s = session.report?.sections, (session.report?.compared ?? 0) > 1 {
             ThemedSection("Corners") {
                 ForEach(s) { c in
@@ -147,6 +150,38 @@ struct TrackView: View {
             }
         }
     }
+
+    private func video(_ run: SavedRun) -> some View {
+        ThemedSection("Video") {
+            if let v = session.video(run) {
+                RunVideo(url: v.url, start: v.start, sections: session.report?.sections ?? [])
+            }
+            switch clips.phase {
+            case .idle:
+                if run.clip == nil { Button("Get videos from the Osmo") { session.getClips() }.disabled(session.onCourse || camera.recording) }
+            case .bluetooth: working("Asking the camera")
+            case .approve: working("Accept the phone on the camera's screen")
+            case .join(let name, let password):
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Join the camera's Wi-Fi").font(.headline)
+                    Text("Open Settings, Wi-Fi, choose \(name) and paste the password. Then come back here. Later the phone should join by itself.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Button("Copy password") { UIPasteboard.general.string = password }.buttonStyle(.bordered)
+                }
+                cancelClips
+            case .listing: working("Looking for the clips")
+            case .downloading(let n, let of): working(of == 1 ? "Downloading the clip" : "Downloading clip \(n) of \(of)")
+            case .failed(let why):
+                Text(why).font(.callout).foregroundStyle(.yellow)
+                Button("Try again") { session.getClips() }
+            }
+        }
+    }
+    @ViewBuilder private func working(_ what: String) -> some View {
+        HStack(spacing: 10) { ProgressView(); Text(what) }
+        cancelClips
+    }
+    private var cancelClips: some View { Button("Cancel") { clips.cancel() } }
 
     private var runList: some View {
         ThemedSection("Runs") {

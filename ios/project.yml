@@ -26,6 +26,12 @@ targets:
         UIBackgroundModes: [bluetooth-central]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        # The Osmo serves its clips over plain HTTP on its own Wi-Fi.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            192.168.2.1:
+              NSExceptionAllowsInsecureHTTPLoads: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tristar.openhaldex
@@ -33,6 +39,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: OpenHaldex
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "OpenHaldex connects over Bluetooth to your OpenHaldex controller and TT-Engine, and during track sessions to your Dragy GPS and DJI camera."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "OpenHaldex downloads your run videos from the DJI camera over its Wi-Fi."
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO

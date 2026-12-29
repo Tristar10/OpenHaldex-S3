@@ -17,8 +17,11 @@ struct SavedRun: Codable, Identifiable {
     var cones = 0
     var skip = false
     var gpsName = ""
-    /// When the camera was told to record, to find the clip on the card later.
+    /// When the camera was told to record and to stop, on the GPS clock, to find its clip.
     var cameraStart: Double?
+    var cameraStop: Double?
+    /// The clip's name on the camera, once its small copy is on the phone.
+    var clip: String?
 
     var time: Double { finish - start }
 
