@@ -27,6 +27,13 @@ final class TrackSession: ObservableObject {
     private var standing: Double?
     /// Get the camera's full files too, after the small copies.
     @AppStorage("trackFullVideo") var fullQuality = true
+    /// Go dark while nobody touches the phone during a session.
+    @AppStorage("trackDark") var darkens = true
+    @Published private(set) var dark = false
+    @Published private(set) var heat = PhoneHeat.cool
+    @Published private(set) var charging = false
+    private var lastTouch = Date()
+    private var touches: TouchWatch?
     /// Let the camera sleep between runs, once the test page has shown that it can be woken.
     @AppStorage("trackCameraSleep") var cameraSleeps = true
     /// Ask Claude about the video of each new run, once there is an API key.
@@ -120,6 +127,10 @@ final class TrackSession: ObservableObject {
         if cuesOn { sound.prepare() }
         engine?.setFastData(true)
         UIApplication.shared.isIdleTimerDisabled = true
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        lastTouch = Date()
+        waitingFull = []
+        touches = TouchWatch.attach { [weak self] in self?.touched() }
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -149,8 +160,36 @@ final class TrackSession: ObservableObject {
         flushRaw()
         try? raw?.close()
         raw = nil
+        touches?.detach()
+        touches = nil
+        dark = false
+        UIDevice.current.isBatteryMonitoringEnabled = false
         UIApplication.shared.isIdleTimerDisabled = false
     }
+
+    /// Someone looks at the phone.
+    func touched() {
+        lastTouch = Date()
+        if dark { dark = false }
+    }
+
+    /// Dark when nobody has touched it for a while, but never while the sign says whether the camera records.
+    private func rest() {
+        let now = PhoneHeat(rawValue: ProcessInfo.processInfo.thermalState.rawValue) ?? .cool
+        if heat != now { heat = now }
+        let power = [.charging, .full].contains(UIDevice.current.batteryState)
+        if charging != power { charging = power }
+        if filming, !onCourse { touched() }
+        let idle = darkens && Date().timeIntervalSince(lastTouch) > heat.darkAfter
+        if dark != idle { dark = idle }
+        // The full files that had to wait, newest first, while the car stands in grid.
+        guard fullQuality, heat < .hot, let id = waitingFull.last, camera.state == .ready, !filming, canGetClips,
+              let f = newest, let s = standing, f.time - s > 20 else { return }
+        waitingFull.removeLast()
+        getFullVideo(id)
+    }
+    /// Runs whose full file was left for later because the phone was hot.
+    private var waitingFull: [String] = []
 
     func setAutoCamera(_ on: Bool) {
         autoCamera = on
@@ -170,6 +209,7 @@ final class TrackSession: ObservableObject {
         // Refused, or the connection dropped: let the next position ask again.
         cameraSilent = cameraByUs && camera.state == .ready && !camera.recording ? cameraSilent + 1 : 0
         if cameraSilent >= 6 { cameraByUs = false; cameraSilent = 0 }
+        rest()
         restCamera()
     }
 
@@ -390,7 +430,7 @@ final class TrackSession: ObservableObject {
         let last = runs.last?.id
         let wants = runs.compactMap { r -> ClipFetcher.Want? in
             guard r.clip == nil, only == nil || only == r.id, let a = r.cameraStart, let b = r.cameraStop else { return nil }
-            return .init(run: r.id, started: a, seconds: b - a, newest: r.id == last, thenFull: fullQuality)
+            return .init(run: r.id, started: a, seconds: b - a, newest: r.id == last, thenFull: fullQuality && heat.getsFullVideos)
         }
         fetch(wants, joinWithin: joinWithin)
     }
@@ -423,6 +463,7 @@ final class TrackSession: ObservableObject {
             guard !full else { objectWillChange.send(); return }
             runs[i].clip = clip
             save(runs[i])
+            if active, fullQuality, !heat.getsFullVideos { waitingFull.append(id) }
             if askAfterRun, active, id == runs.last?.id, ClaudeKey.value != nil { askClaude(id) }
         } catch { message = "Couldn't save the video: \(error.localizedDescription)" }
     }
@@ -494,6 +535,7 @@ final class TrackSession: ObservableObject {
                            cues: cuesGiven.isEmpty ? nil : cuesGiven)
         cuesGiven = []
         runs.append(run)
+        touched()
         scout = nil
         save(run)
         saveSides()
@@ -511,7 +553,8 @@ final class TrackSession: ObservableObject {
             }
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard let self, self.active, !self.filming, !self.camera.recording else { return }
-            // One clip at a time. Older ones that are missing wait for the button.
+            // One clip at a time. Older ones that are missing wait for the button, and so does this one on a phone about to shut down.
+            guard self.heat.getsVideos else { return }
             self.getClips(only: run.id, joinWithin: 45)
         }
     }

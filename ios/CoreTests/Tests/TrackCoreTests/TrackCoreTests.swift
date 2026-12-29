@@ -787,6 +787,18 @@ final class RealRunTests: XCTestCase {
     }
 }
 
+final class PhoneHeatTests: XCTestCase {
+    func testDoesLessWhenHot() {
+        XCTAssertEqual(PhoneHeat(rawValue: 2), .hot)  // ProcessInfo.ThermalState.serious
+        XCTAssertTrue(PhoneHeat.warm.getsFullVideos && PhoneHeat.hot.getsVideos)
+        XCTAssertFalse(PhoneHeat.hot.getsFullVideos || PhoneHeat.critical.getsVideos)
+        XCTAssertGreaterThan(PhoneHeat.cool.darkAfter, PhoneHeat.hot.darkAfter)
+        XCTAssertNil(PhoneHeat.warm.warning(charging: true))
+        XCTAssertTrue(PhoneHeat.hot.warning(charging: true)!.contains("Unplug"))
+        XCTAssertFalse(PhoneHeat.critical.warning(charging: false)!.contains("Unplug"))
+    }
+}
+
 final class IdealLineTests: XCTestCase {
     private func run(_ id: String, sideways: Double = 0, slow: [(ClosedRange<Double>, Double)] = []) -> SavedRun {
         let f = SampleDrive.fixes(from: 1000, sideways: sideways, slow: slow)

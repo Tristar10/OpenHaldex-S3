@@ -20,6 +20,15 @@ Replaces RaceChrono at an event. Status is at the end.
 
 Nothing to press between runs. Add cones by hand.
 
+## Heat
+
+- During a session the page goes black after 90 s without a touch (45 s warm, 15 s hot), over every tab. A touch, a
+  finished run or pulling up to staging brings it back. Cues still show. **Dark screen when not touched** turns it off.
+- When iOS reports the phone as hot (`serious`), the camera's full files wait until it is cooler and the car stands in
+  grid; the small copies still come. At `critical` no video is fetched by itself. Recording always goes on.
+- Both show a warning, with the charger named if it is plugged in.
+- Not measured yet: how much cooler the phone stays.
+
 ## Course record mode
 
 - Each tap records the Dragy's position at that moment. Without a position from the last second it

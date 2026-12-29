@@ -28,6 +28,7 @@ struct TrackView: View {
                 }
                 .foregroundStyle(session.active ? Theme.pink : Theme.cyan)
                 if session.active, camera.recording || session.filming { cameraSign }
+                if session.active, let w = session.heat.warning(charging: session.charging) { Label(w, systemImage: "thermometer.sun.fill").font(.callout.bold()).foregroundStyle(.orange) }
                 if session.active { status }
                 if let m = session.message { Label(m, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.yellow) }
             } footer: {
@@ -61,6 +62,7 @@ struct TrackView: View {
         ValueRow("GPS", gpsText)
         if let p = gps.problem { Text(p).font(.footnote).foregroundStyle(.yellow) }
         ValueRow("Car", session.carRate > 0 ? "\(session.carRate) packets/s" : session.carConnected ? "connected, no data" : "TT-Engine not connected")
+        Toggle("Dark screen when not touched", isOn: $session.darkens)
         Toggle("Record with the Osmo", isOn: Binding(get: { session.autoCamera }, set: { session.setAutoCamera($0) }))
         if session.autoCamera {
             HStack {
