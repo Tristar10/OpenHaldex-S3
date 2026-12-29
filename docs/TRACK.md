@@ -106,8 +106,9 @@ clip from the phone, never from the camera. The log it can share has every messa
   So the app asks TT-Engine (firmware 0.1.38, `src/osmo_wake.cpp`) to send it.
 - **Test sleep and wake** on the test page tries the iPhone's last idea (the wake message for an Osmo Nano) and
   then the board. Only once one of them has worked does a session let the camera sleep: 20 s after the car
-  stopped with the run's videos on the phone. It is woken when the car moves, or after 25 minutes, because DJI
-  allows 30. TT-Engine sleeps too with the ignition off, so the wake comes when the car is on again. If the
+  stopped with the run's videos on the phone. It is woken when the ignition comes back on, when the car moves, or
+  after 25 minutes, because DJI allows 30. TT-Engine sleeps about a minute after the ignition goes off and can't
+  wake it then: after 25 minutes the page asks for the ignition or a tap on the Osmo's screen. If the
   camera stays asleep, the page says to tap its screen.
 - The camera can stay awake between runs: on the camera's Wi-Fi, every app was online over mobile data (checked right
   after a download on iOS, with Apple's own test page).

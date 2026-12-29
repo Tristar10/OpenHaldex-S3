@@ -66,6 +66,8 @@ final class TrackSession: ObservableObject {
     private var restedAfter: String?
     private var sleptSince = Date.distantPast
     private var wantAwake = false
+    /// The board went to sleep with the ignition. When it is back, the car is about to drive.
+    private var boardLeft = false
     private var newest: GPSFix?
     private var raw: FileHandle?
     private var rawBuffer = ""
@@ -171,7 +173,12 @@ final class TrackSession: ObservableObject {
             // DJI: a camera can't be woken after more than 30 minutes. Then it may sleep again.
             if -sleptSince.timeIntervalSinceNow > 25 * 60 { wantAwake = true; restedAfter = nil }
             if filming || onCourse || !cameraSleeps { wantAwake = true }
-            guard wantAwake, reachable else { return }
+            if !reachable { boardLeft = true } else if boardLeft { boardLeft = false; wantAwake = true }
+            guard wantAwake else { return }
+            guard reachable else {
+                message = Self.needsBoard
+                return
+            }
             cameraRest = Task { [weak self] in
                 guard let self else { return }
                 let ok = await OsmoWaker.wake(self.camera, by: way, board: self.engine)
@@ -181,7 +188,8 @@ final class TrackSession: ObservableObject {
             return
         }
         wantAwake = false
-        if message == Self.stillAsleep { message = nil }
+        boardLeft = false
+        if message == Self.stillAsleep || message == Self.needsBoard { message = nil }
         guard cameraSleeps, reachable, camera.state == .ready, !camera.recording, !cameraByUs, !filming, !onCourse, !clips.busy,
               let run = runs.last, run.id != restedAfter, run.clip != nil, !fullQuality || fullVideo(run) != nil,
               let f = newest, let s = standing, f.time - s > 20, now - f.time < 3 else { return }
@@ -192,6 +200,7 @@ final class TrackSession: ObservableObject {
             self.cameraRest = nil
         }
     }
+    private static let needsBoard = "The Osmo is asleep. Turn the ignition on to wake it, or tap its screen."
     private static let stillAsleep = "The Osmo is asleep and doesn't wake up. Tap its screen."
 
     // MARK: Data in
