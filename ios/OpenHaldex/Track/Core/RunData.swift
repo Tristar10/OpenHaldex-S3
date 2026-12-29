@@ -1,0 +1,120 @@
+import Foundation
+
+/// A finished run as saved on the phone: raw samples, so lines can be moved and
+/// runs re-timed later without losing anything.
+struct SavedRun: Codable, Identifiable {
+    struct Car: Codable {
+        var t: [Double] = []
+        var v: [Double] = []
+    }
+    var id: String
+    var day: String
+    var courseId: String
+    var fixes: [GPSFix]
+    var car: [String: Car]
+    var start: Double
+    var finish: Double
+    var cones = 0
+    var skip = false
+    var gpsName = ""
+    /// When the camera was told to record, to find the clip on the card later.
+    var cameraStart: Double?
+
+    var time: Double { finish - start }
+
+    /// The run as the coach reads it (coach.js): 20 samples a second, starting
+    /// exactly at the start line.
+    func coachRun() -> [String: Any] {
+        let hz = 20.0, n = Int(time * hz) + 1
+        let grid = (0..<n).map { start + Double($0) / hz }
+        let t = fixes.map(\.time)
+        func at(_ y: [Double]) -> [Double] { Self.interp(grid, t, y) }
+        let v = at(fixes.map(\.speed))
+        // Unwrap the heading before differentiating, or 359 -> 1 reads as a spin.
+        var h: [Double] = []
+        for f in fixes {
+            guard let last = h.last else { h.append(f.heading); continue }
+            h.append(last + (f.heading - last).remainder(dividingBy: 360))
+        }
+        let heading = at(h)
+        func rate(_ a: [Double], _ i: Int) -> Double {
+            let lo = max(0, i - 2), hi = min(n - 1, i + 2)
+            return hi > lo ? (a[hi] - a[lo]) * hz / Double(hi - lo) : 0
+        }
+        var ch: [String: [Double]] = [
+            "lat": at(fixes.map(\.lat)), "lon": at(fixes.map(\.lon)), "v": v,
+            "ax": (0..<n).map { rate(v, $0) / 9.80665 },
+            // Left-hand corners are positive, as in RaceChrono's exports.
+            "ay": (0..<n).map { -v[$0] * rate(heading, $0) * .pi / 180 / 9.80665 },
+        ]
+        let names: [(String, CarChannel)] = [
+            ("thr", .throttle), ("brk", .brake), ("steer", .steer), ("can_v", .speed), ("rpm", .rpm), ("abs", .abs),
+            ("lock", .lock), ("wfl", .wheelFL), ("wfr", .wheelFR), ("wrl", .wheelRL), ("wrr", .wheelRR),
+            ("cool", .coolant), ("oil", .oil),
+        ]
+        for (key, c) in names {
+            guard let s = car[c.rawValue], covers(s.t) else { continue }
+            // A channel that never moves isn't on the bus. ABS at zero is a real answer.
+            if c != .abs, s.v.min() == s.v.max() { continue }
+            ch[key] = Self.interp(grid, s.t, s.v)
+        }
+        var gaps: [[Int]] = []
+        for i in fixes.indices.dropFirst() where t[i] - t[i - 1] > 0.5 && t[i] > start && t[i - 1] < finish {
+            gaps.append([max(0, Int((t[i - 1] - start) * hz)), min(n - 1, Int(((t[i] - start) * hz).rounded(.up)))])
+        }
+        let inside = fixes.filter { $0.time >= start && $0.time <= finish }.count
+        return ["id": id, "name": "", "lap": 0, "time": (time * 1000).rounded() / 1000,
+                "rate": (Double(inside) / time).rounded(), "startMs": (start * 1000).rounded(), "track": courseId,
+                "file": "", "cones": cones, "skip": skip, "ch": ch, "gaps": gaps]
+    }
+
+    /// The channel was alive for the whole run, without a hole of over a second.
+    private func covers(_ t: [Double]) -> Bool {
+        let s = t.filter { $0 > start - 1 && $0 < finish + 1 }
+        guard let a = s.first, let b = s.last, a < start + 1, b > finish - 1 else { return false }
+        return zip(s, s.dropFirst()).allSatisfy { $1 - $0 < 1.5 }
+    }
+
+    static func interp(_ q: [Double], _ x: [Double], _ y: [Double]) -> [Double] {
+        guard let x0 = x.first, let x1 = x.last else { return q.map { _ in 0 } }
+        var j = 0
+        return q.map { v in
+            if v <= x0 { return y[0] }
+            if v >= x1 { return y[y.count - 1] }
+            while j < x.count - 2, x[j + 1] < v { j += 1 }
+            let d = x[j + 1] - x[j]
+            return d > 0 ? y[j] + (y[j + 1] - y[j]) * (v - x[j]) / d : y[j + 1]
+        }
+    }
+
+    /// RaceChrono's CSV v3 layout, so the run still opens in the web coach and in
+    /// any tool that already reads those exports.
+    func raceChronoCSV() -> String {
+        let r = coachRun()
+        guard let ch = r["ch"] as? [String: [Double]], let v = ch["v"] else { return "" }
+        let cols: [(String, String, String, String)] = [
+            ("latitude", "deg", "100: gps", "lat"), ("longitude", "deg", "100: gps", "lon"), ("speed", "m/s", "100: gps", "v"),
+            ("longitudinal_acc", "G", "calc", "ax"), ("lateral_acc", "G", "calc", "ay"),
+            ("accelerator_pos", "%", "200: canbus", "thr"), ("brake_pressure", "bar", "200: canbus", "brk"),
+            ("steering_angle", "deg", "200: canbus", "steer"), ("vehicle_speed", "km/h", "200: canbus", "can_v"),
+            ("rpm", "rpm", "200: canbus", "rpm"), ("abs_active", "", "200: canbus", "abs"), ("haldex_lock", "%", "200: canbus", "lock"),
+            ("wheel_speed_fl", "km/h", "200: canbus", "wfl"), ("wheel_speed_fr", "km/h", "200: canbus", "wfr"),
+            ("wheel_speed_rl", "km/h", "200: canbus", "wrl"), ("wheel_speed_rr", "km/h", "200: canbus", "wrr"),
+            ("coolant_temp", "C", "200: canbus", "cool"), ("engine_oil_temp", "C", "200: canbus", "oil"),
+        ].filter { ch[$0.3] != nil }
+        var out = "This file is created by OpenHaldex\nFormat,3\nTrack name,\(courseId)\n\n"
+        out += (["timestamp", "fragment_id", "lap_number", "elapsed_time", "device_update_rate"] + cols.map(\.0)).joined(separator: ",") + "\n"
+        out += (["unix time", "", "", "s", "Hz"] + cols.map(\.1)).joined(separator: ",") + "\n"
+        out += (["", "", "", "", "100: gps"] + cols.map(\.2)).joined(separator: ",") + "\n"
+        let rate = r["rate"] as? Double ?? 0
+        // The last row repeats the final values at the finish line itself, so the lap time is exact.
+        for k in 0...v.count {
+            let i = min(k, v.count - 1), e = min(Double(k) / 20, time)
+            if k == v.count, time - Double(i) / 20 < 0.001 { break }
+            var row = [String(format: "%.3f", start + e), "0", "1", String(format: "%.3f", e), String(format: "%.0f", rate)]
+            for c in cols { row.append(String(format: c.3 == "lat" || c.3 == "lon" ? "%.7f" : "%.3f", ch[c.3]![i])) }
+            out += row.joined(separator: ",") + "\n"
+        }
+        return out
+    }
+}

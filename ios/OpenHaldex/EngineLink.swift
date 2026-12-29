@@ -25,6 +25,29 @@ final class EngineLink: NSObject, ObservableObject {
     /// nil once it is older than 2 s. See docs/HALDEX_RELAY.md.
     @Published private(set) var relayed: LiveStatus?
 
+    /// The board's RaceChrono feed: every car value at about 16/s instead of the
+    /// live packet's 10 and 5. Only subscribed during a track session.
+    nonisolated static let fastService = CBUUID(string: "1FF8")
+    nonisolated static let fastDataChar = CBUUID(string: "0001")
+    nonisolated static let fastFilterChar = CBUUID(string: "0002")
+    /// Each packet with the phone time it arrived (seconds since 1970).
+    var onCarPacket: ((CarPacket, Double) -> Void)?
+    private var fastData: CBCharacteristic?
+    private var fastFilter: CBCharacteristic?
+    private var wantsFastData = false
+
+    func setFastData(_ on: Bool) {
+        wantsFastData = on
+        guard let p = peripheral, let c = fastData else { return }
+        p.setNotifyValue(on, for: c)
+        if on { requestFastData(CarPacket.pids) }
+    }
+
+    func requestFastData(_ pids: [UInt32]) {
+        guard wantsFastData, let p = peripheral, let c = fastFilter else { return }
+        for pid in pids { p.writeValue(Data(CarPacket.allow(pid, everyMs: 50)), for: c, type: .withResponse) }
+    }
+
     /// Fresh powertrain data, if any (nil when disconnected or stale).
     var fresh: EngineStatus? {
         if let demo = Self.demo { return demo }
@@ -67,6 +90,8 @@ final class EngineLink: NSObject, ObservableObject {
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         peripheral = nil
         rx = nil
+        fastData = nil
+        fastFilter = nil
         apiReady = false
         pipe.failAll("Disconnected")
         status = nil
@@ -97,6 +122,8 @@ final class EngineLink: NSObject, ObservableObject {
     private func lost() {
         peripheral = nil
         rx = nil
+        fastData = nil
+        fastFilter = nil
         apiReady = false
         pipe.failAll("Disconnected")
         status = nil
@@ -131,7 +158,7 @@ extension EngineLink: CBCentralManagerDelegate {
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        peripheral.discoverServices([EngineLink.service])
+        peripheral.discoverServices([EngineLink.service, EngineLink.fastService])
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral,
@@ -149,11 +176,22 @@ extension EngineLink: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard let s = peripheral.services?.first(where: { $0.uuid == EngineLink.service }) else { return }
         peripheral.discoverCharacteristics([EngineLink.liveChar, EngineLink.rxChar, EngineLink.txChar], for: s)
+        if let f = peripheral.services?.first(where: { $0.uuid == EngineLink.fastService }) {
+            peripheral.discoverCharacteristics([EngineLink.fastDataChar, EngineLink.fastFilterChar], for: f)
+        }
     }
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
                                 error: Error?) {
         let chars = service.characteristics ?? []
+        if service.uuid == EngineLink.fastService {
+            Task { @MainActor in
+                self.fastData = chars.first { $0.uuid == Self.fastDataChar }
+                self.fastFilter = chars.first { $0.uuid == Self.fastFilterChar }
+                if self.wantsFastData { self.setFastData(true) }
+            }
+            return
+        }
         Task { @MainActor in
             for c in chars {
                 if c.uuid == Self.liveChar { peripheral.readValue(for: c); peripheral.setNotifyValue(true, for: c) }
@@ -176,6 +214,12 @@ extension EngineLink: CBPeripheralDelegate {
         guard let d = characteristic.value else { return }
         if characteristic.uuid == EngineLink.txChar {
             Task { @MainActor in self.pipe.handleFragment(d) }
+            return
+        }
+        if characteristic.uuid == EngineLink.fastDataChar {
+            let arrival = Date().timeIntervalSince1970
+            guard let packet = CarPacket(notification: [UInt8](d)) else { return }
+            Task { @MainActor in self.onCarPacket?(packet, arrival) }
             return
         }
         guard characteristic.uuid == EngineLink.liveChar else { return }

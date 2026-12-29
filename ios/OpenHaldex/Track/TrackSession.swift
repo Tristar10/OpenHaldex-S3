@@ -1,0 +1,339 @@
+import Foundation
+import SwiftUI
+
+/// A day at the track: listens to the GPS and the car, notices runs by itself,
+/// works the camera, saves every run and asks the coach about it.
+@MainActor
+final class TrackSession: ObservableObject {
+    @Published private(set) var active = false
+    @Published private(set) var onCourse = false
+    /// Runs on the current course, oldest first.
+    @Published private(set) var runs: [SavedRun] = []
+    @Published private(set) var course: Course?
+    @Published private(set) var report: CoachReport?
+    @Published private(set) var thinking = false
+    @Published var selected: String?
+    @Published private(set) var message: String?
+    /// Showing made-up runs; nothing is saved.
+    @Published private(set) var example = false
+    @Published private(set) var carRate = 0
+    @Published private(set) var carConnected = false
+    @AppStorage("trackAutoCamera") var autoCamera = true
+
+    let gps = GpsLink()
+    let camera = OsmoLink()
+
+    private weak var engine: EngineLink?
+    private var detector = RunDetector()
+    private var sync = ClockSync()
+    private var car: [CarChannel: SavedRun.Car] = [:]
+    private var carSeen: [UInt32: Double] = [:]
+    private var carCount = 0
+    private var cameraByUs = false
+    private var cameraStart: Double?
+    private var raw: FileHandle?
+    private var rawBuffer = ""
+    private var ticker: Task<Void, Never>?
+    private var reportTask: Task<Void, Never>?
+
+    func attach(engine: EngineLink) {
+        self.engine = engine
+        gps.onFix = { [weak self] f, at in self?.received(f, at: at) }
+        engine.onCarPacket = { [weak self] p, at in self?.received(p, at: at) }
+        load()
+    }
+
+    // MARK: Session
+
+    func start() {
+        guard !active else { return }
+        if example { endExample() }
+        load()
+        active = true
+        message = nil
+        detector = RunDetector(course: course)
+        sync = ClockSync()
+        car = [:]
+        openRaw()
+        gps.start()
+        if autoCamera { camera.start() }
+        engine?.setFastData(true)
+        UIApplication.shared.isIdleTimerDisabled = true
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self, !Task.isCancelled else { return }
+                self.tick()
+            }
+        }
+    }
+
+    func stop() {
+        guard active else { return }
+        active = false
+        onCourse = false
+        ticker?.cancel()
+        if cameraByUs { camera.record(false); cameraByUs = false }
+        engine?.setFastData(false)
+        gps.stop()
+        // Leave the camera a moment to get the stop command.
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if self?.active == false { self?.camera.stop() }
+        }
+        flushRaw()
+        try? raw?.close()
+        raw = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    func setAutoCamera(_ on: Bool) {
+        autoCamera = on
+        guard active else { return }
+        on ? camera.start() : camera.stop()
+    }
+
+    private func tick() {
+        carRate = carCount
+        carConnected = engine?.state == .ready
+        carCount = 0
+        flushRaw()
+        // RaceChrono clears the board's list when it connects; ask again for what went missing.
+        let now = Date().timeIntervalSince1970
+        let missing = CarPacket.pids.filter { now - (carSeen[$0] ?? 0) > 3 }
+        if !missing.isEmpty { engine?.requestFastData(missing) }
+    }
+
+    // MARK: Data in
+
+    private func received(_ p: CarPacket, at arrival: Double) {
+        guard active else { return }
+        carCount += 1
+        carSeen[p.pid] = arrival
+        guard let t = sync.gpsTime(arrival: arrival) else { return }
+        for (c, v) in p.values {
+            car[c, default: .init()].t.append(t)
+            car[c]!.v.append(v)
+            if car[c]!.t.count > 20_000 { car[c]!.t.removeFirst(5_000); car[c]!.v.removeFirst(5_000) }
+        }
+        rawBuffer += String(format: "C,%.3f,%08X", t, p.pid)
+        for (c, v) in p.values.sorted(by: { $0.key.rawValue < $1.key.rawValue }) { rawBuffer += ",\(c.rawValue)=\(v)" }
+        rawBuffer += "\n"
+    }
+
+    private func received(_ f: GPSFix, at arrival: Double) {
+        guard active else { return }
+        sync.fix(gpsTime: f.time, arrival: arrival)
+        rawBuffer += String(format: "G,%.3f,%.7f,%.7f,%.3f,%.2f,%.2f,%d,%d\n", f.time, f.lat, f.lon, f.speed, f.heading, f.hAcc, f.sats, f.good ? 1 : 0)
+
+        if f.good, detector.staged(f) { startCamera() }
+        switch detector.push(f) {
+        case .launched:
+            onCourse = true
+            startCamera()
+        case .finished(let pass):
+            onCourse = false
+            stopCamera()
+            finished(pass)
+        case .abandoned:
+            onCourse = false
+            stopCamera()
+            cameraStart = nil
+        case nil:
+            // Staged, but then drove off somewhere else.
+            if cameraByUs, detector.state == .waiting, let c = course, c.start.distance(f) > 100 { stopCamera() }
+        }
+    }
+
+    private func startCamera() {
+        guard autoCamera, !cameraByUs, camera.state == .ready, !camera.recording else { return }
+        cameraByUs = true
+        cameraStart = Date().timeIntervalSince1970
+        camera.record(true)
+    }
+
+    private func stopCamera() {
+        guard cameraByUs else { return }
+        cameraByUs = false
+        camera.record(false)
+    }
+
+    private func finished(_ pass: Pass) {
+        if course == nil {
+            course = CourseBuilder.guess(from: pass, id: "course_\(Int(pass.start))")
+            detector.course = course
+            saveCourse()
+        }
+        guard let c = course, let cut = CourseBuilder.cut(pass, c) else {
+            message = "A run ended, but it didn't cross both lines, so it has no time."
+            return
+        }
+        let from = pass.start - 1, to = (pass.fixes.last?.time ?? cut.finish) + 1
+        var slice: [String: SavedRun.Car] = [:]
+        for (ch, s) in car {
+            guard let a = s.t.firstIndex(where: { $0 >= from }) else { continue }
+            let b = s.t.lastIndex { $0 <= to } ?? a
+            if b > a { slice[ch.rawValue] = .init(t: Array(s.t[a...b]), v: Array(s.v[a...b])) }
+        }
+        let run = SavedRun(id: "r\(Int(cut.start * 1000))", day: Self.day(), courseId: c.id, fixes: pass.fixes, car: slice,
+                           start: cut.start, finish: cut.finish, gpsName: gps.name, cameraStart: cameraStart)
+        cameraStart = nil
+        runs.append(run)
+        save(run)
+        message = nil
+        selected = run.id
+        refreshReport()
+    }
+
+    // MARK: Runs and course
+
+    func setCones(_ id: String, _ n: Int) { change(id) { $0.cones = max(0, n) } }
+    func toggleSkip(_ id: String) { change(id) { $0.skip.toggle() } }
+
+    private func change(_ id: String, _ edit: (inout SavedRun) -> Void) {
+        guard let i = runs.firstIndex(where: { $0.id == id }) else { return }
+        edit(&runs[i])
+        save(runs[i])
+        refreshReport()
+    }
+
+    func delete(_ id: String) {
+        guard let r = runs.first(where: { $0.id == id }) else { return }
+        if !example { try? FileManager.default.removeItem(at: Self.url(r)) }
+        runs.removeAll { $0.id == id }
+        if selected == id { selected = runs.last?.id }
+        refreshReport()
+    }
+
+    /// The next run sets new lines. Runs already saved stay on the phone.
+    func newCourse() {
+        if example { endExample(); return }
+        course = nil
+        detector.course = nil
+        runs = []
+        selected = nil
+        report = nil
+        try? FileManager.default.removeItem(at: Self.courseURL(Self.day()))
+    }
+
+    /// Moves the start or finish line along the course and times every run again.
+    func moveLine(start: Bool, by metres: Double) {
+        guard var c = course, let first = runs.first else { return }
+        let path = Pass(fixes: first.fixes)
+        if start { c.start = CourseBuilder.moved(c.start, along: path, metres: metres) }
+        else { c.finish = CourseBuilder.moved(c.finish, along: path, metres: metres) }
+        let cuts = runs.map { CourseBuilder.cut(Pass(fixes: $0.fixes), c) }
+        guard cuts.allSatisfy({ $0 != nil }) else {
+            message = "The line can't go there: not every run crosses it."
+            return
+        }
+        message = nil
+        course = c
+        detector.course = c
+        saveCourse()
+        for i in runs.indices { runs[i].start = cuts[i]!.start; runs[i].finish = cuts[i]!.finish; save(runs[i]) }
+        refreshReport()
+    }
+
+    func refreshReport() {
+        reportTask?.cancel()
+        guard let id = selected ?? runs.last?.id else { report = nil; return }
+        let all = runs
+        thinking = true
+        reportTask = Task { [weak self] in
+            let r = await CoachEngine.report(runs: all, focus: id)
+            guard let self, !Task.isCancelled else { return }
+            self.report = r
+            self.thinking = false
+        }
+    }
+
+    // MARK: Files (Documents/Track/<day>, visible in the Files app)
+
+    static func day(_ d: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: d)
+    }
+    private static func folder(_ day: String) -> URL {
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Track/\(day)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+    private static func url(_ r: SavedRun) -> URL { folder(r.day).appendingPathComponent("\(r.id).json") }
+    private static func courseURL(_ day: String) -> URL { folder(day).appendingPathComponent("course.json") }
+
+    private func save(_ r: SavedRun) {
+        guard !example else { return }
+        do { try JSONEncoder().encode(r).write(to: Self.url(r), options: .atomic) }
+        catch { message = "Couldn't save the run: \(error.localizedDescription)" }
+    }
+    private func saveCourse() {
+        guard !example, let c = course, let d = try? JSONEncoder().encode(c) else { return }
+        try? d.write(to: Self.courseURL(Self.day()), options: .atomic)
+    }
+
+    /// Today's course and its runs, so closing the app between runs loses nothing.
+    private func load() {
+        let day = Self.day()
+        course = (try? Data(contentsOf: Self.courseURL(day))).flatMap { try? JSONDecoder().decode(Course.self, from: $0) }
+        let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder(day), includingPropertiesForKeys: nil)) ?? []
+        runs = files.filter { $0.lastPathComponent.hasPrefix("r") && $0.pathExtension == "json" }
+            .compactMap { (try? Data(contentsOf: $0)).flatMap { try? JSONDecoder().decode(SavedRun.self, from: $0) } }
+            .filter { $0.courseId == course?.id }
+            .sorted { $0.start < $1.start }
+        selected = runs.last?.id
+        refreshReport()
+    }
+
+    /// RaceChrono's CSV layout, for sharing a run.
+    func csv(_ r: SavedRun) -> URL? {
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("run_\(r.day)_\(r.id).csv")
+        return (try? r.raceChronoCSV().write(to: u, atomically: true, encoding: .utf8)) == nil ? nil : u
+    }
+
+    /// Everything received, as it came. If a run is ever missed, it can be cut from this.
+    private func openRaw() {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "HH-mm-ss"
+        let u = Self.folder(Self.day()).appendingPathComponent("log_\(f.string(from: Date())).txt")
+        FileManager.default.createFile(atPath: u.path, contents: nil)
+        raw = try? FileHandle(forWritingTo: u)
+        rawBuffer = ""
+    }
+    private func flushRaw() {
+        guard !rawBuffer.isEmpty else { return }
+        try? raw?.write(contentsOf: Data(rawBuffer.utf8))
+        rawBuffer = ""
+    }
+
+    // MARK: Example
+
+    /// Three made-up runs through the same code as real ones, to look around at home.
+    func showExample() {
+        guard !active else { return }
+        example = true
+        course = nil
+        runs = []
+        var d = RunDetector()
+        for (i, slow) in SampleDrive.exampleSlow.enumerated() {
+            for f in SampleDrive.fixes(from: 1_800_000_000 + Double(i) * 600, slow: slow) {
+                guard case .finished(let p)? = d.push(f) else { continue }
+                if course == nil { course = CourseBuilder.guess(from: p, id: "example"); d.course = course }
+                guard let c = course, let cut = CourseBuilder.cut(p, c) else { continue }
+                runs.append(SavedRun(id: "r\(Int(cut.start * 1000))", day: "example", courseId: c.id, fixes: p.fixes, car: [:],
+                                     start: cut.start, finish: cut.finish, gpsName: "Example"))
+            }
+        }
+        selected = runs.last?.id
+        refreshReport()
+    }
+
+    func endExample() {
+        example = false
+        load()
+    }
+}

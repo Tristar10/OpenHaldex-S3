@@ -59,3 +59,16 @@ modern C6 feature families such as the web UI, maps, CAN View, API control,
 PlatformIO structure, Wi-Fi/web workflow, and release metadata include
 OpenHaldex-S3-derived lineage, while C6 remains credited for Gen 2/4/5 CAN
 reverse-engineering and learned calibration-table work.
+
+## DJI R SDK / Osmo GPS Controller Demo
+
+- Repository: <https://github.com/dji-sdk/Osmo-GPS-Controller-Demo>
+- The iPhone app's camera remote (`ios/OpenHaldex/Track/Core/DJIRemote.swift`) is written
+  from DJI's protocol document in that repository. The document is offered under DJI's
+  End User License Agreement. Not affiliated with or endorsed by DJI.
+
+## Osmosis / Konrad Iturbe
+
+- Repository: <https://github.com/KonradIT/osmosis>
+- License: MIT License.
+- Source of the notes on how an Osmo Action 6 reports its status.

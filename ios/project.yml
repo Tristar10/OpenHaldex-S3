@@ -6,7 +6,7 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "0.9.19"
+    MARKETING_VERSION: "0.10.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: TPJ8J8524S
@@ -32,7 +32,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: OpenHaldex
-        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "OpenHaldex connects to your OpenHaldex controller over Bluetooth to show live Haldex data and change modes."
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "OpenHaldex connects over Bluetooth to your OpenHaldex controller and TT-Engine, and during track sessions to your Dragy GPS and DJI camera."
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO

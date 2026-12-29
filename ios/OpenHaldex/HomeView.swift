@@ -106,6 +106,7 @@ struct HomeView: View {
         ScrollView {
             VStack(spacing: 16) {
                 statusRow
+                trackLink
                 PresetBar()
                 if engine.state == .ready, let e = engine.status { engineCard(e) }
                 drivetrain(carHeight: 470)
@@ -160,6 +161,21 @@ struct HomeView: View {
     }
 
     // MARK: Pieces
+
+    private var trackLink: some View {
+        NavigationLink { TrackView(session: model.track) } label: {
+            HStack {
+                Label("Track", systemImage: "flag.checkered").font(.headline)
+                Spacer()
+                Text("Runs and coaching").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.cardStroke))
+        }
+        .buttonStyle(.plain)
+    }
 
     /// Connection badge with the status pills beside it.
     private var statusRow: some View {

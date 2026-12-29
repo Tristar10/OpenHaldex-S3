@@ -16,6 +16,8 @@ final class AppModel: ObservableObject {
     let logger = DriveLogger()
     /// Session peaks and threshold alerts.
     let monitor = SessionMonitor()
+    /// Runs, GPS, camera and coaching at an event.
+    let track = TrackSession()
     @Published private(set) var status = JSON(nil)
     @Published private(set) var lastError: String?
     @Published var toast: String?
@@ -38,6 +40,7 @@ final class AppModel: ObservableObject {
 
     init() {
         logger.attach(api: api, engine: engine)
+        track.attach(engine: engine)
         monitor.attach(api: api, engine: engine) { [weak self] msg in self?.toast = msg }
         engine.$relayed.sink { [weak self] in self?.api.setRelayed($0) }.store(in: &subs)
         Task { [weak self] in
