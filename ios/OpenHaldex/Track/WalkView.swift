@@ -47,6 +47,7 @@ final class WalkSession: ObservableObject {
     func cancel() {
         guard stage != .off else { return }
         stage = .off
+        message = nil
         drift = nil
         path = nil
         ticker?.cancel()
@@ -226,15 +227,39 @@ struct WalkMap: View {
             var p = SwiftUI.Path()
             p.addLines(line.map(at))
             ctx.stroke(p, with: .color(Theme.cyan), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            let r = cones.count > 15 ? 6.0 : 9.0
-            for (i, c) in cones.enumerated() {
-                let q = at(c)
-                ctx.fill(SwiftUI.Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)), with: .color(.orange))
-                ctx.draw(Text("\(i + 1)").font(.system(size: r + 2, weight: .bold)).foregroundStyle(.black), at: q)
+            // Numbers sit on the cones while they fit. On a long course only every 2nd, 5th or 10th
+            // cone has its number, beside the path.
+            let dots = cones.map(at)
+            func gap(_ step: Int) -> Double {
+                let shown = dots.indices.filter { ($0 + 1) % step == 0 }.map { dots[$0] }
+                return zip(shown, shown.dropFirst()).map { hypot($1.x - $0.x, $1.y - $0.y) }.min() ?? .infinity
             }
-            for (name, q) in [("Start", at(line[0])), ("Finish", at(line[line.count - 1]))] {
+            let onCone = gap(1) >= 12, r = gap(1) >= 18 ? 9.0 : onCone ? 6.0 : 3.0
+            let step = onCone ? 1 : [2, 5].first { gap($0) >= 15 } ?? 10
+            for q in dots {
+                ctx.fill(SwiftUI.Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)), with: .color(.orange))
+            }
+            var placed: [CGPoint] = []
+            for (i, q) in dots.enumerated() where (i + 1) % step == 0 {
+                if onCone {
+                    ctx.draw(Text("\(i + 1)").font(.system(size: r + 2, weight: .bold)).foregroundStyle(.black), at: q)
+                } else {
+                    let a = dots[max(i - 1, 0)], b = dots[min(i + 1, dots.count - 1)], d = max(hypot(b.x - a.x, b.y - a.y), 0.1)
+                    // On the side of the path with more room, and clear of the numbers before it.
+                    let sides = [14.0, -14.0].map { CGPoint(x: q.x - (b.y - a.y) / d * $0, y: q.y + (b.x - a.x) / d * $0) }
+                    func room(_ p: CGPoint) -> Double {
+                        let taken = placed.contains { abs($0.x - p.x) < 20 && abs($0.y - p.y) < 14 }
+                        return dots.map { hypot($0.x - p.x, $0.y - p.y) }.sorted().prefix(5).reduce(taken ? -1000 : 0, +)
+                    }
+                    let spot = room(sides[0]) >= room(sides[1]) ? sides[0] : sides[1]
+                    placed.append(spot)
+                    ctx.draw(Text("\(i + 1)").font(.system(size: 11, weight: .bold)).foregroundStyle(.orange), at: spot)
+                }
+            }
+            let start = at(line[0]), finish = at(line[line.count - 1])
+            for (name, q, other) in [("Start", start, finish), ("Finish", finish, start)] {
                 ctx.fill(SwiftUI.Path(ellipseIn: CGRect(x: q.x - 4, y: q.y - 4, width: 8, height: 8)), with: .color(.white))
-                ctx.draw(Text(name).font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: q.x, y: q.y + 13))
+                ctx.draw(Text(name).font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: q.x, y: q.y + (q.y < other.y ? -13 : 13)))
             }
         }
         .accessibilityLabel("Map of the walked course, \(Self.feet(path.length)), \(path.marks.count) cones")

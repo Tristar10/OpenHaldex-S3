@@ -291,10 +291,14 @@ struct CourseMap: View {
                 ctx.stroke(p, with: .color(Self.color(s)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             }
             let origin = Gate(lat: path.lat, lon: path.lon, heading: 0)
-            for m in marks {
+            let cones = marks.map { m -> CGPoint in
                 let p = origin.position(GPSFix(time: 0, lat: m.lat, lon: m.lon, speed: 0, heading: 0, hAcc: 0, sats: 0, good: true))
-                let c = at(p.across, p.along)
-                ctx.fill(SwiftUI.Path(ellipseIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)), with: .color(.orange))
+                return at(p.across, p.along)
+            }
+            // Small when they are close together, or they hide the line.
+            let r = zip(cones, cones.dropFirst()).contains { hypot($1.x - $0.x, $1.y - $0.y) < 12 } ? 1.5 : 4.0
+            for c in cones {
+                ctx.fill(SwiftUI.Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)), with: .color(.orange))
             }
             for s in sections {
                 let c = at(s.x, s.y)
