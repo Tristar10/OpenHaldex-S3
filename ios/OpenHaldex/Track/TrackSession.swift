@@ -57,6 +57,8 @@ final class TrackSession: ObservableObject {
         detector = RunDetector(course: course)
         sync = ClockSync()
         car = [:]
+        cameraStart = nil
+        cameraStop = nil
         openRaw()
         gps.start()
         if autoCamera { camera.start() }
@@ -151,7 +153,11 @@ final class TrackSession: ObservableObject {
             cameraStop = nil
         case nil:
             // Staged, but then drove off somewhere else.
-            if cameraByUs, detector.state == .waiting, let c = course, c.start.distance(f) > 100 { stopCamera() }
+            if cameraByUs, detector.state == .waiting, let c = course, c.start.distance(f) > 100 {
+                stopCamera()
+                cameraStart = nil
+                cameraStop = nil
+            }
         }
     }
 
@@ -216,6 +222,8 @@ final class TrackSession: ObservableObject {
     }
 
     private func finished(_ pass: Pass) {
+        // Also when the run gets no time, or the next one would take over this clip.
+        defer { cameraStart = nil; cameraStop = nil }
         if course == nil {
             course = CourseBuilder.guess(from: pass, id: "course_\(Int(pass.start))")
             detector.course = course
@@ -234,8 +242,6 @@ final class TrackSession: ObservableObject {
         }
         let run = SavedRun(id: "r\(Int(cut.start * 1000))", day: Self.day(), courseId: c.id, fixes: pass.fixes, car: slice,
                            start: cut.start, finish: cut.finish, gpsName: gps.name, cameraStart: cameraStart, cameraStop: cameraStop)
-        cameraStart = nil
-        cameraStop = nil
         runs.append(run)
         save(run)
         message = nil
