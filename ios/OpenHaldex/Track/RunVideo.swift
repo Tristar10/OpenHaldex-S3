@@ -47,10 +47,10 @@ struct RunVideo: View {
             }
             .buttonStyle(.borderless).font(.callout)
         }
-        .task(id: "\(run.id) \(report?.delta?.run ?? "") \(report?.delta?.d.last ?? 0)") {
-            let run = run, delta = report?.delta
+        .task(id: "\(run.id) \(report?.delta?.run ?? "") \(report?.delta?.d.last ?? 0) \(session.ideal?.time ?? 0)") {
+            let ideal = session.ideal, run = run, delta = report?.delta
             let rival = session.runs.firstIndex { $0.id == delta?.run }.map { "run \($0 + 1)" } ?? "best"
-            data = await Task.detached { OverlayData(run, delta: delta, rival: rival) }.value
+            data = await Task.detached { OverlayData(run, delta: delta, rival: rival, ideal: ideal) }.value
         }
         .sheet(isPresented: $sharing) {
             if let data { OverlayExportView(session: session, run: run, data: data, name: name + String(format: " %.3f", run.time)) }

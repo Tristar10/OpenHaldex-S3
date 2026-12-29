@@ -10,6 +10,8 @@ final class WalkSession: ObservableObject {
     @Published private(set) var drift: Double?
     @Published private(set) var path: WalkedPath?
     @Published private(set) var message: String?
+    /// Walking along a wall, between its two taps.
+    @Published private(set) var inWall = false
 
     private let gps: GpsLink
     private let done: (Course, WalkRecord) -> Void
@@ -27,6 +29,7 @@ final class WalkSession: ObservableObject {
         guard stage == .off else { return }
         walk = CourseWalk()
         path = nil
+        inWall = false
         message = nil
         drift = nil
         receivedAt = .distantPast
@@ -62,9 +65,17 @@ final class WalkSession: ObservableObject {
         if receivedAt.timeIntervalSince(shownAt) > 0.2 { shownAt = receivedAt; drift = walk.drift }
     }
 
-    func atStart() { answer(fresh && walk.setStart()) { stage = .walking } }
+    func atStart() { answer(fresh && walk.setStart()) { stage = .walking; inWall = false } }
     func cone() { answer(fresh && walk.addMark()) { path = walk.path() } }
+    /// At the first cone of a wall, and again at its last one.
+    func wall() { answer(fresh && walk.wallTap()) { inWall = walk.inWall; path = walk.path() } }
+    func undoWall() { walk.removeWall(); inWall = false; path = walk.path() }
     func atFinish() {
+        guard !walk.inWall else {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            message = "The last wall has no end yet. Tap End wall at its last cone, or undo the wall."
+            return
+        }
         guard fresh, let p = walk.path() else { return answer(false) {} }
         guard let c = CourseWalk.course(p, id: "course_\(Int(Date().timeIntervalSince1970))") else {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
@@ -122,6 +133,11 @@ struct WalkView: View {
                         }
                         Button("Undo cone \(n)") { walk.removeMark(n - 1) }
                     }
+                    big(walk.inWall ? "End wall \(walls)" : "Start wall \(walls + 1)", walk.inWall ? "stop.circle" : "point.topleft.down.to.point.bottomright.curvepath") { walk.wall() }
+                    if walls > 0 {
+                        if walk.inWall { Text("Walk along the wall to its last cone, the Dragy over the cones.").font(.callout).foregroundStyle(.orange) }
+                        Button("Undo wall \(walls)") { walk.undoWall() }
+                    }
                     big("I'm at the finish", "flag.checkered") { walk.atFinish() }
                 }
                 if let m = walk.message { Text(m).font(.callout).foregroundStyle(.yellow) }
@@ -132,6 +148,7 @@ struct WalkView: View {
                 ThemedSection("Course") {
                     WalkMap(path: p).frame(height: 260)
                     ValueRow("Length", WalkMap.feet(p.length))
+                    ForEach(Array((p.walls ?? []).enumerated()), id: \.offset) { i, w in ValueRow("Wall \(i + 1)", WalkMap.feet(w.length)) }
                 }
                 if !p.marks.isEmpty {
                     let spacings = p.spacings
@@ -153,11 +170,13 @@ struct WalkView: View {
         .navigationTitle("Record course")
     }
 
+    private var walls: Int { walk.path?.walls?.count ?? 0 }
+
     private var help: String {
         switch walk.stage {
         case .off: return "Take the Dragy along. The screen stays on, and locking the phone is fine too."
         case .atStart: return "Stand between the start lights with the Dragy, then tap."
-        case .walking: return "Record every cone with a pointer and every slalom cone: set the Dragy on the standing cone and tap. The phone buzzes when it has it. At the finish, stand between the lights."
+        case .walking: return "Record every cone with a pointer and every slalom cone: set the Dragy on the standing cone and tap. The phone buzzes when it has it. For a row of cones that forms a wall, tap at its first and last cone and walk along it in between. At the finish, stand between the lights."
         }
     }
 
@@ -217,7 +236,8 @@ struct WalkMap: View {
                 let p = origin.position(GPSFix(time: 0, lat: lat, lon: lon, speed: 0, heading: 0, hAcc: 0, sats: 0, good: true))
                 return CGPoint(x: p.across, y: -p.along)
             }
-            let line = zip(path.lat, path.lon).map(flat), cones = path.marks.map { flat($0.lat, $0.lon) }, all = line + cones
+            let line = zip(path.lat, path.lon).map(flat), cones = path.marks.map { flat($0.lat, $0.lon) }
+            let walls = (path.walls ?? []).map { zip($0.lat, $0.lon).map(flat) }, all = line + cones + walls.flatMap { $0 }
             let x0 = all.map(\.x).min()!, x1 = all.map(\.x).max()!, y0 = all.map(\.y).min()!, y1 = all.map(\.y).max()!
             let pad = 22.0, w = max(x1 - x0, 1), h = max(y1 - y0, 1)
             let k = min((size.width - 2 * pad) / w, (size.height - 2 * pad) / h)
@@ -227,6 +247,11 @@ struct WalkMap: View {
             var p = SwiftUI.Path()
             p.addLines(line.map(at))
             ctx.stroke(p, with: .color(Theme.cyan), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            for w in walls {
+                var q = SwiftUI.Path()
+                q.addLines(w.map(at))
+                ctx.stroke(q, with: .color(.orange), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            }
             // Numbers sit on the cones while they fit. On a long course only every 2nd, 5th or 10th
             // cone has its number, beside the path.
             let dots = cones.map(at)
@@ -262,6 +287,6 @@ struct WalkMap: View {
                 ctx.draw(Text(name).font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: q.x, y: q.y + (q.y < other.y ? -13 : 13)))
             }
         }
-        .accessibilityLabel("Map of the walked course, \(Self.feet(path.length)), \(path.marks.count) cones")
+        .accessibilityLabel("Map of the walked course, \(Self.feet(path.length)), \(path.marks.count) cones, \(path.walls?.count ?? 0) walls")
     }
 }

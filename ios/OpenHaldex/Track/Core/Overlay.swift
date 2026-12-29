@@ -16,6 +16,8 @@ struct OverlayFrame: Equatable {
     var abs: Bool?, esp: Bool?, lock: Double?
     /// Seconds behind (positive) or ahead of the other run at the same place.
     var delta: Double?
+    /// Metres to the left of the ideal line, and its speed there.
+    var line: Double?, idealMph: Double?
 }
 
 struct OverlayPoint: Equatable {
@@ -34,6 +36,9 @@ struct OverlayData {
     let rival: String
     /// Metres, north up. A point for each sample.
     let path: [OverlayPoint]
+    /// The ideal line on the same map. Empty without one.
+    let ideal: [OverlayPoint]
+    private let line: IdealLine.Follow?, idealV: [Double]
     /// Seconds into the run of the first sample.
     private let from: Double
     private let v: [Double], ax: [Double], ay: [Double]
@@ -41,7 +46,7 @@ struct OverlayData {
     private let brakeMax: Double
     private static let hz = 20.0
 
-    init(_ run: SavedRun, delta: RunDelta? = nil, rival: String = "") {
+    init(_ run: SavedRun, delta: RunDelta? = nil, rival: String = "", ideal: IdealLine? = nil) {
         let t = run.fixes.map(\.time), first = t.first ?? 0, n = max(2, Int(((t.last ?? 0) - first) * Self.hz) + 1)
         let grid = (0..<n).map { first + Double($0) / Self.hz }, m = run.motion(grid)
         func calm(_ a: [Double]) -> [Double] {
@@ -56,6 +61,14 @@ struct OverlayData {
         ay = calm(m.ay)
         let g = Gate(lat: run.fixes.first?.lat ?? 0, lon: run.fixes.first?.lon ?? 0, heading: 0)
         let p = run.fixes.map { g.position($0) }
+        line = ideal?.follow(run)
+        idealV = ideal?.v ?? []
+        var mapped: [OverlayPoint] = []
+        if line != nil, let l = ideal {
+            let to = g.position(GPSFix(time: 0, lat: l.lat, lon: l.lon, speed: 0, heading: 0, hAcc: 0, sats: 0, good: true))
+            for i in l.x.indices { mapped.append(OverlayPoint(l.x[i] + to.across, l.y[i] + to.along)) }
+        }
+        self.ideal = mapped
         path = zip(SavedRun.interp(grid, t, p.map(\.across)), SavedRun.interp(grid, t, p.map(\.along))).map { OverlayPoint($0, $1) }
         var c: [CarChannel: [Double]] = [:]
         for ch in [CarChannel.rpm, .gear, .throttle, .brake, .steer, .abs, .esp, .lock] {
@@ -95,6 +108,10 @@ struct OverlayData {
         f.abs = now(.abs).map { $0 > 0.5 }
         f.esp = now(.esp).map { $0 > 0.5 }
         f.lock = car[.lock].map { min(1, max(0, at($0) / 100)) }
+        if let l = line, f.phase == .running {
+            f.line = SavedRun.interp([f.time], l.t, l.left)[0]
+            f.idealMph = SavedRun.interp([f.time], l.t, idealV)[0] * 2.23694
+        }
         if let d = delta, t >= 0, !d.t.isEmpty { f.delta = SavedRun.interp([f.time], d.t, d.d)[0] }
         return f
     }
@@ -138,7 +155,7 @@ enum Overlay {
         /// The part the video fills.
         var video: (w: Double, h: Double) { self == .tall ? (1080, 1010) : (1920, 1080) }
     }
-    enum Part: String, CaseIterable, Codable { case time, dash, g, map }
+    enum Part: String, CaseIterable, Codable { case time, dash, g, map, line }
 
     static let shiftRPM = 6300.0, topRPM = 7000.0
 
@@ -149,6 +166,11 @@ enum Overlay {
         if parts.contains(.time) {
             p.move(edge, format == .tall ? 250 : edge, format == .tall ? 1.4 : k)
             clock(&p, d, f)
+        }
+        if parts.contains(.line), let left = f.line, let v = f.idealMph {
+            let s = format == .tall ? 1.25 : k
+            p.move((format == .tall ? 1080 : 1920) - edge - 300 * s, format == .tall ? 250 : edge, s)
+            line(&p, left, v, f.mph)
         }
         if parts.contains(.dash) {
             p.move(edge, format == .tall ? 1056 : low, k)
@@ -177,6 +199,18 @@ enum Overlay {
             p.text(String(format: "%+.2f", x), 398, 54, 46, .right, x > 0 ? .pink : .green)
             p.text("vs \(d.rival)", 398, 84, 24, .right, .ice.fade(0.75))
         }
+    }
+
+    /// The ideal line is the mark in the middle, the dot is the car: dot on the left, car too far left.
+    private static func line(_ p: inout Pen, _ left: Double, _ ideal: Double, _ mph: Double) {
+        panel(&p, 300, 104)
+        let feet = left * 3.281, near = abs(feet) < 2, c: OverlayInk = near ? .green : abs(feet) < 5 ? .amber : .pink
+        p.text("\(Int(ideal.rounded()))", 24, 54, 48, .left, .green)
+        p.text("ideal", 78, 54, 24, .left, .ice.fade(0.75))
+        p.text(near ? "on line" : "\(Int(abs(feet).rounded())) ft \(feet > 0 ? "left" : "right")", 278, 54, 34, .right, c)
+        p.line([(28, 80), (272, 80)], .white.fade(0.2), 8)
+        p.line([(150, 68), (150, 92)], .green, 6)
+        p.disc(150 - max(-1, min(1, feet / 10)) * 118, 80, 11, c)
     }
 
     private static func dash(_ p: inout Pen, _ f: OverlayFrame) {
@@ -269,10 +303,10 @@ enum Overlay {
             p.text(String(format: "%.1f g", hypot(f.g.x, f.g.y)), cx, 174, 26, .middle, .ice.fade(0.9))
             x += 164
         }
-        if parts.contains(.map) { map(&p, d, f, x + 12, 20, w - 34 - (x - 10), 148) }
+        if parts.contains(.map) { map(&p, d, f, parts, x + 12, 20, w - 34 - (x - 10), 148) }
     }
 
-    private static func map(_ p: inout Pen, _ d: OverlayData, _ f: OverlayFrame, _ x: Double, _ y: Double, _ w: Double, _ h: Double) {
+    private static func map(_ p: inout Pen, _ d: OverlayData, _ f: OverlayFrame, _ parts: Set<Part>, _ x: Double, _ y: Double, _ w: Double, _ h: Double) {
         // A long course lies down if that makes it larger.
         let px = d.path.map(\.x), py = d.path.map(\.y)
         guard let x0 = px.min(), let x1 = px.max(), let y0 = py.min(), let y1 = py.max(), d.path.count > 2 else { return }
@@ -285,6 +319,7 @@ enum Overlay {
         let step = max(1, d.path.count / 220), now = Int(f.spot)
         let all = Array(stride(from: 0, to: d.path.count, by: step)) + [d.path.count - 1]
         p.line(all.map { at(d.path[$0]) }, .ice.fade(0.35), 5)
+        if parts.contains(.line), d.ideal.count > 1 { p.line(stride(from: 0, to: d.ideal.count, by: 2).map { at(d.ideal[$0]) }, .green.fade(0.8), 2) }
         let done = all.filter { $0 < now } + [now]
         if done.count > 1 { p.line(done.map { at(d.path[$0]) }, .cyan, 5) }
         let q = at(d.path[now])

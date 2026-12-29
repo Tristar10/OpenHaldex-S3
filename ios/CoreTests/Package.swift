@@ -7,7 +7,8 @@ import PackageDescription
 let package = Package(
     name: "TrackCore",
     targets: [
-        .target(name: "TrackCore"),
+        // The search for the ideal line is slow without optimization.
+        .target(name: "TrackCore", swiftSettings: [.unsafeFlags(["-O"])]),
         .testTarget(name: "TrackCoreTests", dependencies: ["TrackCore"]),
     ]
 )

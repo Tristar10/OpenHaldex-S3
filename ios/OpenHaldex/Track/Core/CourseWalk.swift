@@ -16,6 +16,17 @@ struct CourseMark: Codable, Equatable, Identifiable {
     var id: Double { at }
 }
 
+/// A row of cones the car must not cross, recorded by walking along it: a point about every metre.
+struct ConeWall: Codable, Equatable, Identifiable {
+    var lat: [Double]
+    var lon: [Double]
+    /// Metres from the start along the walked path to its first cone.
+    var at: Double
+    var id: Double { at }
+
+    var length: Double { lat.indices.dropFirst().reduce(0) { $0 + CourseWalk.metres(lat[$1 - 1], lon[$1 - 1], lat[$1], lon[$1]).far } }
+}
+
 enum ConeSide: String, Codable { case left, right }
 
 /// Everything received on a walk, to work out the path again later.
@@ -29,6 +40,8 @@ struct WalkedPath: Codable, Equatable {
     var lat: [Double]
     var lon: [Double]
     var marks: [CourseMark] = []
+    /// nil in courses saved before there were walls.
+    var walls: [ConeWall]?
     /// How well the receiver knew its position on the walk, in metres.
     var accuracy: Double
 
@@ -80,6 +93,9 @@ struct CourseWalk {
     private(set) var start: GPSFix?
     private var startCount = 0
     private(set) var marks: [(count: Int, spot: GPSFix, drift: Double?, note: String)] = []
+    /// Walls by the fixes between their two taps. The last one has no end while it is being walked.
+    private(set) var walls: [(from: Int, to: Int?)] = []
+    var inWall: Bool { walls.last.map { $0.to == nil } ?? false }
 
     /// How far the position wandered in the last second: the largest distance between
     /// any two fixes, in metres. nil until there is a second without a hole.
@@ -113,6 +129,7 @@ struct CourseWalk {
         start = s
         startCount = fixes.count
         marks = []
+        walls = []
         return true
     }
     mutating func addMark() -> Bool {
@@ -120,6 +137,13 @@ struct CourseWalk {
         marks.append((fixes.count, s, drift, ""))
         return true
     }
+    /// At the first cone of the wall, and again at its last one.
+    mutating func wallTap() -> Bool {
+        guard start != nil, !fixes.isEmpty else { return false }
+        if inWall { walls[walls.count - 1].to = fixes.count - 1 } else { walls.append((fixes.count - 1, nil)) }
+        return true
+    }
+    mutating func removeWall() { _ = walls.popLast() }
     mutating func note(_ i: Int, _ text: String) { if marks.indices.contains(i) { marks[i].note = text } }
     mutating func removeMark(_ i: Int) { if marks.indices.contains(i) { marks.remove(at: i) } }
 
@@ -149,6 +173,21 @@ struct CourseWalk {
             while out.marks.contains(where: { $0.at == at }) { at += 0.01 }
             out.marks.append(CourseMark(lat: m.spot.lat, lon: m.spot.lon, note: m.note, at: at, hAcc: m.spot.hAcc, drift: m.drift))
         }
+        let done = walls.compactMap { w -> ConeWall? in
+            let from = max(w.from, startCount - 1), to = w.to ?? fixes.count - 1
+            guard to > from else { return nil }
+            var wall = ConeWall(lat: [fixes[from].lat], lon: [fixes[from].lon], at: along[fixAt.lastIndex { $0 <= from } ?? 0])
+            // Averaged over half a second: a hand sways, a wall doesn't.
+            for i in from...to {
+                let near = fixes[max(from, i - 6)...min(to, i + 6)], n = Double(near.count)
+                let a = near.reduce(0) { $0 + $1.lat } / n, b = near.reduce(0) { $0 + $1.lon } / n
+                if Self.metres(wall.lat.last!, wall.lon.last!, a, b).far >= 1 { wall.lat.append(a); wall.lon.append(b) }
+            }
+            if wall.lat.count > 1, Self.metres(wall.lat.last!, wall.lon.last!, fixes[to].lat, fixes[to].lon).far < 0.5 { wall.lat.removeLast(); wall.lon.removeLast() }
+            wall.lat.append(fixes[to].lat); wall.lon.append(fixes[to].lon)
+            return wall
+        }
+        if !done.isEmpty { out.walls = done }
         return out
     }
 

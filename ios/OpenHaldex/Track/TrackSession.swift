@@ -11,6 +11,10 @@ final class TrackSession: ObservableObject {
     @Published private(set) var runs: [SavedRun] = []
     @Published private(set) var course: Course?
     @Published private(set) var report: CoachReport?
+    /// The quickest line the model finds for all runs of this course, and the selected run next to it.
+    @Published private(set) var ideal: IdealLine?
+    @Published private(set) var follow: IdealLine.Follow?
+    private var idealFor: [String]?
     @Published private(set) var thinking = false
     @Published var selected: String?
     @Published private(set) var message: String?
@@ -560,6 +564,9 @@ final class TrackSession: ObservableObject {
         runs = []
         selected = nil
         report = nil
+        ideal = nil
+        follow = nil
+        idealFor = nil
         setPlan(nil)
         archiveCourse()
     }
@@ -610,7 +617,8 @@ final class TrackSession: ObservableObject {
         // Also after a line moved or a run was deleted.
         detector.staging = lastStaging
         reportTask?.cancel()
-        guard let id = selected ?? runs.last?.id else { report = nil; setPlan(nil); return }
+        follow = nil
+        guard let id = selected ?? runs.last?.id else { report = nil; ideal = nil; idealFor = nil; setPlan(nil); return }
         let latest = runs.last { !$0.skip }?.id
         let all = runs
         thinking = true
@@ -622,6 +630,19 @@ final class TrackSession: ObservableObject {
             self.setPlan(plan)
             self.report = r
             self.thinking = false
+            // Takes a second or two, so after the advice. Only again when a time, a run or the walk changed.
+            let walk = self.course?.walk, known = !(walk?.marks ?? []).isEmpty || !(walk?.walls ?? []).isEmpty
+            let key = all.map { "\($0.id) \($0.start) \($0.finish) \($0.skip)" } + ["\(self.course?.id ?? "") \(known)"]
+            let old = self.idealFor == key ? self.ideal : nil, same = self.idealFor == key
+            let (line, follow) = await Task.detached(priority: .utility) { () -> (IdealLine?, IdealLine.Follow?) in
+                // One run without cones leaves no room for another line.
+                let line = same ? old : all.filter { !$0.skip }.count > 1 || known ? IdealLine(runs: all, walk: walk) : nil
+                return (line, all.first { $0.id == id }.flatMap { line?.follow($0) })
+            }.value
+            guard !Task.isCancelled else { return }
+            self.idealFor = key
+            self.ideal = line
+            self.follow = follow
         }
     }
 

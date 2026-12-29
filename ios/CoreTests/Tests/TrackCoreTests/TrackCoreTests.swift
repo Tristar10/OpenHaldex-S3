@@ -302,6 +302,40 @@ final class WalkTests: XCTestCase {
         XCTAssertNil(run.offset(to: CourseMark(lat: 30, lon: -95, at: 0)))
     }
 
+    func testAWallIsTwoTapsAndTheWayBetween() throws {
+        let deg = 6371000 * Double.pi / 180, c = cos(30 * Double.pi / 180)
+        var w = CourseWalk(), t = 1_800_000_000.0
+        func add(_ x: Double, _ y: Double) {
+            w.push(GPSFix(time: t, lat: 30 + y / deg, lon: -95 + x / (deg * c), speed: 1.4, heading: 0, hAcc: 0.5, sats: 20, good: true)); t += 0.04
+        }
+        func go(_ steps: Int, _ at: (Double) -> (Double, Double)) { for i in 0...steps { let p = at(Double(i) / Double(steps)); add(p.0, p.1) } }
+        XCTAssertFalse(w.wallTap())
+        go(200) { _ in (0, 0) }
+        XCTAssertTrue(w.setStart())
+        go(300) { (0, $0 * 20) }
+        // A quarter circle of 15 m radius, with a hand that sways 10 cm.
+        XCTAssertTrue(w.wallTap())
+        XCTAssertTrue(w.inWall)
+        go(500) { u in let a = u * .pi / 2, r = 15 + 0.1 * sin(u * 120); return (15 - r * cos(a), 20 + r * sin(a)) }
+        XCTAssertEqual(try XCTUnwrap(w.path()?.walls?.first).length, 23.6, accuracy: 0.8)  // Already there while walking.
+        XCTAssertTrue(w.addMark())
+        XCTAssertTrue(w.wallTap())
+        XCTAssertFalse(w.inWall)
+        go(400) { (15 + $0 * 20, 35) }
+        let p = try XCTUnwrap(w.path()), one = try XCTUnwrap(p.walls?.first)
+        XCTAssertEqual(p.walls?.count, 1)
+        XCTAssertEqual(p.marks.count, 1)
+        XCTAssertEqual(one.length, 23.6, accuracy: 0.8)
+        XCTAssertEqual(one.at, 20, accuracy: 1.5)
+        for (a, b) in zip(one.lat, one.lon) {
+            XCTAssertEqual(hypot((b + 95) * deg * c - 15, (a - 30) * deg - 20), 15, accuracy: 0.15)
+        }
+        XCTAssertEqual(try JSONDecoder().decode(WalkedPath.self, from: JSONEncoder().encode(p)), p)
+        w.removeWall()
+        XCTAssertNil(w.path()?.walls)
+        XCTAssertNil(try JSONDecoder().decode(WalkedPath.self, from: Data(#"{"lat":[1],"lon":[2],"marks":[],"accuracy":1}"#.utf8)).walls)
+    }
+
     func testDriftAndRecordingOnTheTap() throws {
         let deg = 6371000 * Double.pi / 180
         var w = CourseWalk(), t = 1_800_000_000.0
@@ -707,7 +741,7 @@ final class RealRunTests: XCTestCase {
         let files = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: dir), includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "csv" && $0.lastPathComponent.hasPrefix(prefix) }.sorted { $0.path < $1.path }
         XCTAssertFalse(files.isEmpty)
-        var course: Course?, auto: Course?, walked: Course?, runs: [[String: Any]] = []
+        var course: Course?, auto: Course?, walked: Course?, runs: [[String: Any]] = [], saved: [SavedRun] = []
         for u in files {
             guard let (f, lap, _) = try load(u) else { continue }
             var d = RunDetector()
@@ -736,10 +770,118 @@ final class RealRunTests: XCTestCase {
             if let m = mine {
                 let r = SavedRun(id: "r\(Int(m.start * 1000))", day: "", courseId: "rc", fixes: f, car: [:], start: m.start, finish: m.finish)
                 runs.append(r.coachRun())
+                saved.append(r)
                 if let out { try r.raceChronoCSV().write(toFile: "\(out)/\(u.lastPathComponent)", atomically: true, encoding: .utf8) }
             }
         }
+        if let line = IdealLine(runs: saved, walk: nil) {
+            let g = line.grip
+            print(String(format: "csv ideal %.2f from %.2f, lateral %.2f brake %.2f drive %.2f g", line.time, line.from, g.lateral / 9.81, g.brake / 9.81, g.drive / 9.81))
+            XCTAssertTrue((0..<line.from * 0.1).contains(line.gain))
+            for r in saved {
+                guard let f = line.follow(r) else { print("csv no follow \(r.id)"); continue }
+                print(String(format: "csv %.2f, model on its line %.2f, widest %.1f m", r.time, f.model.last!, f.left.map(abs).max()!))
+            }
+        }
         if let out { try JSONSerialization.data(withJSONObject: runs).write(to: URL(fileURLWithPath: "\(out)/runs.json")) }
+    }
+}
+
+final class IdealLineTests: XCTestCase {
+    private func run(_ id: String, sideways: Double = 0, slow: [(ClosedRange<Double>, Double)] = []) -> SavedRun {
+        let f = SampleDrive.fixes(from: 1000, sideways: sideways, slow: slow)
+        return SavedRun(id: id, day: "", courseId: "c", fixes: f, car: [:], start: 1005, finish: 1005 + 28)
+    }
+    /// What the walk leaves behind: a wall beside the first run, `left` metres from the middle of the car.
+    private func wall(_ r: SavedRun, _ time: ClosedRange<Double>, left: Double) -> ConeWall {
+        let deg = 6371000 * Double.pi / 180, f = r.fixes.filter { time.contains($0.time) }
+        let p = f.map { x -> (Double, Double) in
+            let h = x.heading * .pi / 180
+            return (x.lat + left * sin(h) / deg, x.lon - left * cos(h) / (deg * cos(x.lat * .pi / 180)))
+        }
+        return ConeWall(lat: p.map(\.0), lon: p.map(\.1), at: 0)
+    }
+    /// Metres from the middle of the ideal line's car to the wall, at the closest point.
+    private func clear(_ l: IdealLine, _ w: ConeWall) -> Double {
+        let zero = Gate(lat: l.lat, lon: l.lon, heading: 0)
+        return zip(w.lat, w.lon).map { a, b -> Double in
+            let p = zero.position(GPSFix(time: 0, lat: a, lon: b, speed: 0, heading: 0, hAcc: 0, sats: 0, good: true))
+            return l.x.indices.map { hypot(l.x[$0] - p.across, l.y[$0] - p.along) }.min()!
+        }.min()!
+    }
+
+    func testGainsFromTheLineOnly() throws {
+        let a = run("a"), b = run("b", sideways: 1.5)
+        let line = try XCTUnwrap(IdealLine(runs: [a, b], walk: nil))
+        XCTAssertEqual(line.from, 28, accuracy: 0.3)
+        XCTAssertGreaterThan(line.gain, 0.05)
+        XCTAssertLessThan(line.gain, 3)
+        let f = try XCTUnwrap(line.follow(a)), g = try XCTUnwrap(line.follow(b))
+        // Inside the strip that was driven, with a little room.
+        XCTAssertLessThan(zip(f.left, g.left).map { min(abs($0), abs($1)) }.max()!, 1.5 + 2 * IdealLine.beyondWithoutCones)
+        XCTAssertEqual(f.t.last!, 28, accuracy: 0.1)  // Two metres are 0.08 s here.
+        XCTAssertEqual(f.model.last!, 28, accuracy: 0.4)
+        XCTAssertEqual(f.x.count, line.x.count)
+        XCTAssertNil(IdealLine(runs: [], walk: nil))
+        // Another course.
+        let far = SavedRun(id: "x", day: "", courseId: "c", fixes: a.fixes.map { var q = $0; q.lat += 0.01; return q }, car: [:], start: a.start, finish: a.finish)
+        XCTAssertNil(line.follow(far))
+    }
+
+    func testStaysInsideAWall() throws {
+        let a = run("a"), b = run("b", sideways: 1.5), free = try XCTUnwrap(IdealLine(runs: [a, b], walk: nil))
+        // On both sides in turn, along the whole middle of the course.
+        for side in [2.2, -2.2] {
+            let w = wall(a, 1010...1022, left: side)
+            var walk = WalkedPath(lat: [], lon: [], accuracy: 0.2)
+            walk.walls = [w]
+            let line = try XCTUnwrap(IdealLine(runs: [a], walk: walk))
+            XCTAssertGreaterThan(clear(line, w), SavedRun.halfCar + IdealLine.coneRoom - 0.1, "\(side)")
+            // With an edge that is known, the line may use the room up to it.
+            XCTAssertGreaterThan(line.gain, 0.05)
+            let p = SavedRun.wallPasses(walk, run: a, runs: [a, b])
+            XCTAssertEqual(p[0].side, side > 0 ? .left : .right)
+            XCTAssertEqual(try XCTUnwrap(p[0].gap), 2.2 - SavedRun.halfCar, accuracy: 0.15)
+        }
+        XCTAssertGreaterThan(free.gain, 0)
+    }
+
+    func testTipsNameTheCornerAndTheSide() throws {
+        let a = run("a"), line = try XCTUnwrap(IdealLine(runs: [a, run("b", sideways: 1.5)], walk: nil))
+        var f = try XCTUnwrap(line.follow(a))
+        // Two metres too far left through one corner, and 0.4 s slower by the model.
+        let n = f.left.count
+        for i in 0..<n { f.left[i] = (100...140).contains(i) ? 2 : 0; f.model[i] = line.t[i] + (i > 120 ? 0.4 : 0) }
+        func section(_ k: Int, _ r: ClosedRange<Int>) -> CoachReport.Section {
+            .init(n: k, turn: "left", loss: nil, slowest: 10, bestSlowest: 11, isBest: true, x: 0, y: 0, from: 0, to: 1, at: f.t[r.lowerBound],
+                  bestRun: "a", bestAt: 0, mid: f.t[(r.lowerBound + r.upperBound) / 2], end: f.t[r.upperBound], bestMid: 0, bestEnd: 0)
+        }
+        let tips = line.tips(f, sections: [section(1, 10...60), section(2, 100...140), section(3, 180...220)])
+        XCTAssertEqual(tips.map(\.corner), [2])
+        XCTAssertEqual(tips[0].seconds, 0.4, accuracy: 0.03)
+        XCTAssertTrue(tips[0].title.contains("7 ft farther right"), tips[0].title)
+        XCTAssertTrue(tips[0].detail.contains("mph"))
+    }
+
+    func testOverlayShowsTheLine() throws {
+        let a = run("a"), line = try XCTUnwrap(IdealLine(runs: [a, run("b", sideways: 1.5)], walk: nil)), f = try XCTUnwrap(line.follow(a))
+        let d = OverlayData(a, ideal: line), x = d.frame(at: f.t[100])
+        XCTAssertEqual(try XCTUnwrap(x.line), f.left[100], accuracy: 0.05)
+        XCTAssertEqual(try XCTUnwrap(x.idealMph), line.v[100] * 2.23694, accuracy: 0.5)
+        XCTAssertNil(d.frame(at: -1).line)
+        XCTAssertEqual(d.ideal.count, line.x.count)
+        // The same map as the run itself.
+        let near = d.ideal.map { p in d.path.map { hypot($0.x - p.x, $0.y - p.y) }.min()! }.max()!
+        XCTAssertLessThan(near, 3)
+        XCTAssertNotEqual(Overlay.shapes(d, x, .wide, parts: [.line]).count, 0)
+        XCTAssertTrue(Overlay.shapes(OverlayData(a), OverlayData(a).frame(at: 5), .wide, parts: [.line]).isEmpty)
+        if let out = ProcessInfo.processInfo.environment["OVERLAY_OUT"] {
+            let wide = f.left.indices.max { abs(f.left[$0]) < abs(f.left[$1]) }!
+            for format in Overlay.Format.allCases {
+                try OverlayTests.svg(Overlay.shapes(d, d.frame(at: f.t[wide]), format, parts: Set(Overlay.Part.allCases)), format.size)
+                    .write(toFile: "\(out)/line-\(format.rawValue).svg", atomically: true, encoding: .utf8)
+            }
+        }
     }
 }
 

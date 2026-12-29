@@ -33,6 +33,9 @@ Nothing to press between runs. Add cones by hand.
 - Staging needs no tap: it is where the car stood with brake and gas held together (at least 5 bar and
   10 %), or without car data, where it last stood before the start line. The clock starts at the
   line. The run page shows the launch from staging to the line by itself.
+- A row of cones that forms a wall takes two taps: **Start wall** at its first cone, walk along it with the
+  Dragy over the cones, **End wall** at its last one. The shape comes from the walk, averaged over half a
+  second. Pointer cones can be recorded in between. Each run then shows how close it came to the wall.
 - The lines stand where you tapped, across the first and last 10 m of the path.
 - If the first run doesn't cross both lines, it sets new ones like without a walk, unless the car
   never came near the finish. The app says so.
@@ -42,6 +45,24 @@ Nothing to press between runs. Add cones by hand.
 - The side a cone is passed on comes from the runs, once it is clearer than the GPS error. It isn't
   known from the walk, because the Dragy is held over the cone.
 - After a run, the page lists up to three cones where it was more than 2 ft wider than the best run.
+
+## Ideal line
+
+- `Core/IdealLine.swift` looks for the quickest line with the grip the driver already uses. A point car with
+  one limit for cornering, braking and gas together, and one for how fast it changes direction. The limits come
+  from the runs and are scaled until the model takes the best run's time on the best run's own line, so what it
+  gains comes from the line.
+- The line starts from the best run and may move up to 1 m outside the strip all runs have covered, 0.3 m without
+  recorded cones. Next to a recorded cone or wall it may go up to 3 m outside, but stays clear of it by 0.3 m or
+  the GPS error, whichever is more, unless a run was already closer.
+- It knows no gates but the recorded ones, no bumps, no slope, no tire temperature and no Haldex. Its time is a
+  calculation, not a promise.
+- Without cones it needs two runs. A run with a GPS hole of more than a second is left out.
+- **Ideal line** under a run lists up to three corners where the line cost 0.05 s or more and was 2 ft or more off,
+  with a picture of each: the run in white, the ideal line in green, walls and cones in orange.
+- The overlay shows the ideal speed at that spot and how far left or right of the line the car was (**Overlay** >
+  **Ideal line**).
+- It takes one to two seconds in an optimized build and far longer in a debug build, so install the Release one.
 
 ## Cues during the run
 
@@ -174,4 +195,7 @@ After adding files: `cd ios && xcodegen generate`.
   sleep works. Nothing to tap once the phone had been accepted and had joined the Wi-Fi before.
 - Not tried yet on a real Action 6: waking it with TT-Engine's broadcast.
 - Not tried yet: the video coach with a real key, a real run, or the Claude app's share menu.
+- Ideal line on four solo runs of one course (RaceChrono data, no cones recorded): 1.7 s quicker than the best run, by
+  the model. Not checked by driving it.
+- Not tried yet: a wall recorded on a real course walk.
 - Not tried yet: a real Dragy, TT-Engine's fast feed in this app, a real event.

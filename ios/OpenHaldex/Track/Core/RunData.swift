@@ -112,6 +112,22 @@ struct SavedRun: Codable, Identifiable {
         }
     }
 
+    /// How close a run came to each wall, at the closest point. The car never crosses a wall,
+    /// so its side is the one it was on for most of it.
+    static func wallPasses(_ walk: WalkedPath, run: SavedRun, runs: [SavedRun]) -> [ConePass] {
+        let best = runs.filter { !$0.skip }.min { $0.time < $1.time }
+        return (walk.walls ?? []).map { w in
+            func pass(_ r: SavedRun) -> (side: ConeSide, gap: Double)? {
+                let all = zip(w.lat, w.lon).compactMap { r.offset(to: CourseMark(lat: $0, lon: $1, at: 0)) }
+                guard !all.isEmpty else { return nil }
+                let right = all.filter { $0 > 0 }.count * 2 >= all.count
+                return (right ? .right : .left, max(0, (all.map { right ? $0 : -$0 }.min() ?? 0) - halfCar))
+            }
+            let mine = pass(run)
+            return ConePass(side: mine?.side, gap: mine?.gap, best: best.flatMap { $0.id == run.id ? nil : pass($0)?.gap })
+        }
+    }
+
     /// The run as the coach reads it (coach.js): 20 samples a second, starting
     /// exactly at the start line.
     func coachRun() -> [String: Any] {

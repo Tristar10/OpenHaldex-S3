@@ -145,7 +145,7 @@ struct TrackView: View {
             } else if session.report?.isBest == true {
                 Text("Your best in every corner so far. Do it again.").font(.title3.bold())
             }
-            if let r = session.report, let path = r.path, let s = r.sections { CourseMap(path: path, sections: s, marks: session.course?.walk?.marks ?? []).frame(height: 260) }
+            if let r = session.report, let path = r.path, let s = r.sections { CourseMap(path: path, sections: s, marks: session.course?.walk?.marks ?? [], walls: session.course?.walk?.walls ?? []).frame(height: 260) }
             ForEach(session.report?.warnings ?? [], id: \.self) { Text($0).font(.footnote).foregroundStyle(.yellow) }
         } header: {
             SectionTitle("Run \((session.runs.firstIndex { $0.id == run.id } ?? 0) + 1)").textCase(nil)
@@ -159,7 +159,10 @@ struct TrackView: View {
         }
         if run.cameraStart != nil { video(run) }
         if run.clip != nil { VideoCoachSection(session: session, run: run).id(run.id) }
-        if let w = session.course?.walk, !w.marks.isEmpty { ConeSection(run: run, runs: session.runs, walk: w) }
+        if let line = session.ideal, let f = session.follow, session.selected == run.id || session.selected == nil {
+            LineSection(line: line, follow: f, sections: session.report?.sections ?? [], walk: session.course?.walk)
+        }
+        if let w = session.course?.walk, !w.marks.isEmpty || w.walls != nil { ConeSection(run: run, runs: session.runs, walk: w) }
         if let s = session.report?.sections, (session.report?.compared ?? 0) > 1 {
             ThemedSection("Corners") {
                 ForEach(s) { c in
@@ -186,6 +189,7 @@ struct TrackView: View {
                 WalkMap(path: w).frame(height: 220)
                 ValueRow("Length", WalkMap.feet(w.length))
                 if !w.marks.isEmpty { ValueRow("Cones", "\(w.marks.count)") }
+                if let n = w.walls?.count { ValueRow("Walls", "\(n)") }
             }
             if !session.active {
                 NavigationLink(session.course?.walk == nil ? "Record course" : "Notes, or record again") { WalkView(session: session, walk: session.walk) }
@@ -275,6 +279,7 @@ struct CourseMap: View {
     let path: CoachReport.Path
     let sections: [CoachReport.Section]
     var marks: [CourseMark] = []
+    var walls: [ConeWall] = []
 
     static func color(_ s: CoachReport.Section) -> Color {
         guard let l = s.loss else { return .gray }
@@ -301,6 +306,14 @@ struct CourseMap: View {
             let cones = marks.map { m -> CGPoint in
                 let p = origin.position(GPSFix(time: 0, lat: m.lat, lon: m.lon, speed: 0, heading: 0, hAcc: 0, sats: 0, good: true))
                 return at(p.across, p.along)
+            }
+            for w in walls {
+                var q = SwiftUI.Path()
+                q.addLines(zip(w.lat, w.lon).map { a, b in
+                    let p = origin.position(GPSFix(time: 0, lat: a, lon: b, speed: 0, heading: 0, hAcc: 0, sats: 0, good: true))
+                    return at(p.across, p.along)
+                })
+                ctx.stroke(q, with: .color(.orange), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
             }
             // Small when they are close together, or they hide the line.
             let r = zip(cones, cones.dropFirst()).contains { hypot($1.x - $0.x, $1.y - $0.y) < 12 } ? 1.5 : 4.0

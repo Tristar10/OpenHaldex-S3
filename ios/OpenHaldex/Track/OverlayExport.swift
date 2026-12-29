@@ -196,6 +196,7 @@ struct OverlayParts: View {
         case .dash: return "Speed and car"
         case .g: return "G-force"
         case .map: return "Course map"
+        case .line: return "Ideal line"
         }
     }
 }

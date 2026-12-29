@@ -7,6 +7,7 @@ struct ConeSection: View {
     let runs: [SavedRun]
     let walk: WalkedPath
     @State private var passes: [SavedRun.ConePass] = []
+    @State private var walls: [SavedRun.ConePass] = []
 
     private struct Key: Equatable { let run: String, runs: [String], cones: [Double] }
 
@@ -15,17 +16,19 @@ struct ConeSection: View {
         let wide = passes.indices.filter { passes[$0].wider > 0.6 }.sorted { passes[$0].wider > passes[$1].wider }.prefix(3)
         Section {
             ForEach(wide, id: \.self) { ConeRow(number: $0 + 1, note: note($0), pass: passes[$0]) }
-            NavigationLink("All \(walk.marks.count) cones") {
+            ForEach(walls.indices, id: \.self) { ConeRow(number: $0 + 1, note: "Wall \($0 + 1), closest point", pass: walls[$0]) }
+            if !walk.marks.isEmpty { NavigationLink("All \(walk.marks.count) cones") {
                 ThemedList {
                     Section {
                         ForEach(passes.indices, id: \.self) { ConeRow(number: $0 + 1, note: note($0), pass: passes[$0]) }
                     } footer: { footer }
                 }
                 .navigationTitle("Cones")
-            }
+            } }
         } header: { SectionTitle(wide.isEmpty ? "Cones" : "Wider than your best run").textCase(nil) } footer: { footer }
         .task(id: Key(run: run.id, runs: runs.map { "\($0.id)\($0.skip)" }, cones: walk.marks.map(\.id))) {
             passes = SavedRun.conePasses(walk, run: run, runs: runs)
+            walls = SavedRun.wallPasses(walk, run: run, runs: runs)
         }
     }
 
