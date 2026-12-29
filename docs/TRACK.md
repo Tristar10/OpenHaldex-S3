@@ -59,7 +59,7 @@ Nothing to press between runs. Add cones by hand.
 ## Test connections
 
 Track, **Test the Dragy and the Osmo** (when no session is running) tries each device by itself,
-standing still. The Osmo test records one short clip, downloads it and plays it. The log it can
+standing still. The Osmo test records one short clip, downloads it, plays it, and sends the camera to sleep and wakes it. The log it can
 share has every message from the devices, but no positions and no Wi-Fi password.
 
 ## Data
@@ -94,8 +94,11 @@ share has every message from the devices, but no positions and no Wi-Fi password
   (`com.apple.developer.networking.HotspotConfiguration`), which needs a paid team, so this project doesn't
   set it. Without it the person joins once in Settings.
 - There is no known command that turns the camera's Wi-Fi off. As soon as the last file is here the app closes
-  the file link, the UDP link and Bluetooth. An Action 5 then puts its Wi-Fi to sleep (Osmosis). The test
-  page shows whether, and after how long, the phone falls off an Action 6's Wi-Fi.
+  the file link, the UDP link and Bluetooth. An Action 5 then puts its Wi-Fi to sleep (Osmosis). On the first
+  try with a real Action 6 the phone stayed connected.
+- So the test page then sends DJI's sleep command and times how long the Wi-Fi stays. Waking is less sure: DJI
+  uses a broadcast that iOS can't send, so the app tries connecting, the power command and the wake message
+  Osmosis saw for an Osmo Nano. Sessions don't use sleep until this works on a real Action 6.
 
 ## Overlay
 

@@ -251,7 +251,7 @@ final class ClipFetcher: ObservableObject {
     }
 
     /// The camera gives phones addresses in 192.168.2.x.
-    private static func onCameraWiFi() -> Bool {
+    static func onCameraWiFi() -> Bool {
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0 else { return false }
         defer { freeifaddrs(list) }
@@ -316,7 +316,7 @@ private final class UdpPipe: DatagramPipe, @unchecked Sendable {
 /// Asks the camera over Bluetooth for its Wi-Fi name and password, and keeps the
 /// Wi-Fi on until closed. The remote (OsmoLink) must have let go of the camera.
 @MainActor
-private final class OsmoKeys: NSObject {
+final class OsmoKeys: NSObject {
     private(set) var name: String?
     private(set) var password: String?
     private(set) var asking = false
@@ -327,6 +327,9 @@ private final class OsmoKeys: NSObject {
     private var arm: CBCharacteristic?
     private var writer: CBCharacteristic?
     private var paired = false, begun = false
+    private var onlyWake = false
+    /// The wake message is out, and the camera had a moment to act on it.
+    private(set) var woken = false
     private var loop: Task<Void, Never>?
 
     /// The camera remembers this phone by it.
@@ -341,6 +344,17 @@ private final class OsmoKeys: NSObject {
     override init() {
         super.init()
         central = CBCentralManager(delegate: self, queue: .main)
+    }
+
+    /// Bluetooth messages that wake a sleeping Osmo Nano (Osmosis), and then let go of it.
+    /// They also start its Wi-Fi, which nothing keeps awake here.
+    static func wakeCamera() async {
+        let keys = OsmoKeys()
+        keys.onlyWake = true
+        let end = Date().addingTimeInterval(8)
+        while !keys.woken, keys.problem == nil, Date() < end, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
+        LinkLog.shared.add("camera", keys.woken ? "wake message sent" : "wake message not sent")
+        keys.close()
     }
 
     func close() {
@@ -364,17 +378,18 @@ private final class OsmoKeys: NSObject {
             self?.send(DJIPairing.open)
             await pause(150)
             self?.send(DJIPairing.pair(identity: Self.identity))
-            var second = 0, woken = false
+            var second = 0
             while !Task.isCancelled {
                 await pause(500)
                 guard let self, !Task.isCancelled else { return }
                 second += 1
                 if !self.paired {
                     if !self.asking, second % 6 == 0 { self.send(DJIPairing.pair(identity: Self.identity)); await pause(150) }
-                } else if !woken {
-                    woken = true
+                } else if !self.woken {
                     self.send(DJIPairing.wake)
                     await pause(500)
+                    self.woken = true
+                    if self.onlyWake { return }
                 } else if self.name == nil {
                     self.send(DJIPairing.askName)
                     await pause(150)

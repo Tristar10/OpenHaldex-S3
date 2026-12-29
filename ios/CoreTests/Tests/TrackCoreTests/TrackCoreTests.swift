@@ -132,6 +132,8 @@ final class CameraTests: XCTestCase {
         XCTAssertEqual(DJIRemote.modeText(.init(set: 0x1D, id: 6, type: 0, seq: 1, payload: m)), "VIDEO 4K60")
     }
     func testRecordIsDJIsPayload() {
+        let z = DJIRemote.power(asleep: true, seq: 7)
+        XCTAssertEqual([z.set, z.id] + z.payload, [0, 0x1A, 3])
         XCTAssertEqual(DJIRemote.record(true, seq: 1).payload, bytes("0000FF33 00 00000000"))
         XCTAssertEqual(DJIRemote.record(false, seq: 1).payload[4], 1)
     }

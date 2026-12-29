@@ -11,6 +11,8 @@ final class ConnectionTest: ObservableObject {
     @Published private(set) var connect = Step.waiting
     @Published private(set) var record = Step.waiting
     @Published private(set) var download = Step.waiting
+    @Published private(set) var asleep = Step.waiting
+    @Published private(set) var awake = Step.waiting
     @Published private(set) var clip: URL?
 
     private let session: TrackSession
@@ -41,6 +43,8 @@ final class ConnectionTest: ObservableObject {
         connect = .running("Searching. Is the Osmo on?")
         record = .waiting
         download = .waiting
+        asleep = .waiting
+        awake = .waiting
         clip = nil
         LinkLog.shared.add("test", "Osmo test started")
         UIApplication.shared.isIdleTimerDisabled = true
@@ -75,7 +79,9 @@ final class ConnectionTest: ObservableObject {
         connect = ended(connect)
         record = ended(record)
         download = ended(download)
-        LinkLog.shared.add("test", "connect \(connect), record \(record), download \(download)")
+        asleep = ended(asleep)
+        awake = ended(awake)
+        LinkLog.shared.add("test", "connect \(connect), record \(record), download \(download), sleep \(asleep), wake \(awake)")
         LinkLog.shared.add("test", "Osmo test ended")
         UIApplication.shared.isIdleTimerDisabled = session.active
         testingCamera = false
@@ -159,6 +165,45 @@ final class ConnectionTest: ObservableObject {
         while !finished { try? await Task.detached { try await Task.sleep(nanoseconds: 200_000_000) }.value }
         if clip != nil { download = .ok("Clip on the phone") }
         else if case .failed(let why) = clips.phase { download = .failed(why) }
+        if clip != nil, !Task.isCancelled { await sleepAndWake() }
+    }
+
+    /// Sleep should end the camera's Wi-Fi, so that the phone gets its internet back.
+    private func sleepAndWake() async {
+        asleep = .running("Connecting the remote again")
+        camera.start()
+        guard await wait(20, for: { camera.state == .ready }) else {
+            if !Task.isCancelled { asleep = .failed("The remote didn't connect again.") }
+            return
+        }
+        asleep = .running("Sending the camera to sleep")
+        let wifi = ClipFetcher.onCameraWiFi(), sent = Date()
+        guard await camera.sleep() else {
+            if !Task.isCancelled { asleep = .failed("The camera didn't agree to sleep.") }
+            return
+        }
+        if wifi {
+            asleep = .running("Asleep. Waiting for its Wi-Fi to go off")
+            let off = await wait(40, for: { !ClipFetcher.onCameraWiFi() })
+            guard !Task.isCancelled else { return }
+            let s = Int(-sent.timeIntervalSinceNow)
+            LinkLog.shared.add("test", off ? "phone off the camera's Wi-Fi \(s) s after sleep" : "phone still on the camera's Wi-Fi after sleep")
+            asleep = off ? .ok("Asleep, and its Wi-Fi was off after \(s) s") : .failed("Asleep, but the phone is still on its Wi-Fi after 40 s.")
+        } else { asleep = .ok("Asleep. The phone wasn't on its Wi-Fi any more") }
+        // Long enough to see on the camera that it is off.
+        awake = .running("Waking it in 10 seconds. Is its screen off?")
+        _ = await wait(10) { false }
+        guard !Task.isCancelled else { return }
+        awake = .running("Waking")
+        let from = Date()
+        guard let way = await camera.wake() else {
+            if !Task.isCancelled { awake = .failed("It didn't wake. Switch it on by its button.") }
+            return
+        }
+        awake = .ok("Awake after \(Int(-from.timeIntervalSinceNow.rounded())) s, \(way.rawValue)")
+        // Does waking bring its Wi-Fi back?
+        let back = await wait(15, for: { ClipFetcher.onCameraWiFi() })
+        LinkLog.shared.add("test", back ? "phone back on the camera's Wi-Fi after waking" : "phone stayed off the camera's Wi-Fi after waking")
     }
 }
 
@@ -198,13 +243,17 @@ struct ConnectionTestView: View {
                     row("Connected", test.connect)
                     row("Records", test.record)
                     row("Sends the clip", test.download)
-                    if test.clip != nil { row("Turns its Wi-Fi off", wifiOff) }
+                    if test.clip != nil {
+                        row("Sleeps", test.asleep)
+                        row("Wakes up", test.awake)
+                    }
                     ClipProgress(clips: clips)
                     if let player { VideoPlayer(player: player).aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10)) }
+                    if let clip = test.clip { ShareLink("Share or save the clip", item: clip) }
                 }
             } header: {
                 SectionTitle("Osmo").textCase(nil)
-            } footer: { Text("Switch the camera on in video mode. It records one short clip, and the clip stays on the card.") }
+            } footer: { Text("Switch the camera on in video mode. It records one short clip, which stays on the card, then sleeps and wakes up.") }
 
             Section {
                 if let log { ShareLink("Share the test log", item: log) }
@@ -231,15 +280,6 @@ struct ConnectionTestView: View {
     private var position: ConnectionTest.Step {
         guard let f = gps.shown else { return after(.ready, "Waiting") }
         return f.good ? .ok(String(format: "within %.1f ft, %d satellites", f.hAcc * 3.281, f.sats)) : .running("\(f.sats) satellites so far")
-    }
-
-    private var wifiOff: ConnectionTest.Step {
-        switch clips.wifi {
-        case .unknown: return .waiting
-        case .waiting: return .running("Everything is disconnected. Waiting up to 2 minutes for the camera.")
-        case .off(let s): return .ok("After \(s) seconds, by itself")
-        case .stillOn: return .failed("Still on after 2 minutes.")
-        }
     }
 
     private func row(_ title: String, _ step: ConnectionTest.Step) -> some View {

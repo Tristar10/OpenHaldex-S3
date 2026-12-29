@@ -2,9 +2,9 @@ import CoreBluetooth
 import Foundation
 
 /// Bluetooth remote for a DJI Osmo Action 4, 5 Pro or 6, using DJI's own remote
-/// protocol (DJIRemote). Starts and stops recording; it never touches settings
-/// or files. The camera has to be switched on: an iPhone can't send the special
-/// wake-up broadcast DJI's remotes use.
+/// protocol (DJIRemote). Starts and stops recording and puts the camera to sleep; it
+/// never touches settings or files. An iPhone can't send the special wake-up broadcast
+/// DJI's remotes use, so `wake` tries other ways.
 @MainActor
 final class OsmoLink: NSObject, ObservableObject {
     enum LinkState: Equatable {
@@ -38,6 +38,7 @@ final class OsmoLink: NSObject, ObservableObject {
     private var lastStatus = Date.distantPast
     /// The record command waiting for the camera's answer.
     private var pending: (seq: UInt16, on: Bool, sent: Date, tries: Int)?
+    private var sleepAnswer: (seq: UInt16, ok: Bool?)?
     nonisolated static let savedKey = "osmoPeripheral"
 
     /// Who this remote is. The camera remembers it, so it must stay the same.
@@ -75,6 +76,60 @@ final class OsmoLink: NSObject, ObservableObject {
         problem = nil
         LinkLog.shared.add("remote", on ? "-> record" : "-> stop")
         send(DJIRemote.record(on, seq: pending!.seq))
+    }
+
+    // MARK: Sleep
+
+    /// Puts the camera to sleep and lets go of it. False when it didn't agree.
+    func sleep() async -> Bool {
+        guard state == .ready, !recording else { return false }
+        let n = nextSeq()
+        sleepAnswer = (n, nil)
+        defer { sleepAnswer = nil }
+        LinkLog.shared.add("remote", "-> sleep")
+        send(DJIRemote.power(asleep: true, seq: n))
+        // Nothing else may be sent once it sleeps (DJI), so the remote stops with it.
+        loop?.cancel()
+        guard await Self.wait(4, for: { sleepAnswer?.ok != nil || state != .ready }), sleepAnswer?.ok == true else {
+            stop()
+            return false
+        }
+        stop()
+        return true
+    }
+
+    enum Waking: String { case connecting = "by connecting", power = "with the power command", files = "with the file link's wake message" }
+
+    /// Wakes the camera, by the first of three ways after which it reports its status again.
+    /// Which one an Action 6 needs isn't known. Leaves the remote running.
+    func wake() async -> Waking? {
+        for way in [Waking.connecting, .power, .files] {
+            guard !Task.isCancelled else { break }
+            LinkLog.shared.add("remote", "wake \(way.rawValue)")
+            if way == .files {
+                stop()
+                await OsmoKeys.wakeCamera()
+            }
+            let since = Date()
+            start()
+            // A sleeping camera sends nothing, so any status means that it is awake.
+            if way == .power, writer != nil { send(DJIRemote.power(asleep: false, seq: nextSeq())) }
+            if await Self.wait(way == .files ? 15 : 7, for: { state == .ready && lastStatus > since && status?.asleep != true }) {
+                LinkLog.shared.add("remote", "awake \(way.rawValue), \(String(format: "%.1f", -since.timeIntervalSinceNow)) s")
+                return way
+            }
+        }
+        LinkLog.shared.add("remote", "didn't wake")
+        return nil
+    }
+
+    private static func wait(_ seconds: Double, for done: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while !done() {
+            if Date() > end { return false }
+            do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return false }
+        }
+        return true
     }
 
     private func clear() {
@@ -155,6 +210,8 @@ final class OsmoLink: NSObject, ObservableObject {
             state = .ready
             if let p = peripheral { UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.savedKey) }
             send(DJIRemote.subscribe(seq: nextSeq()))
+        } else if f.set == 0x00, f.id == 0x1A, f.isResponse, let a = sleepAnswer, f.seq == a.seq {
+            sleepAnswer = (a.seq, f.payload.first == 0)
         } else if f.set == 0x1D, f.id == 0x03, f.isResponse, let p = pending, f.seq == p.seq {
             pending = nil
             if f.payload.first == 0 {
