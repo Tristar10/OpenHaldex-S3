@@ -136,7 +136,7 @@ struct TrackView: View {
             SectionTitle("Run \((session.runs.firstIndex { $0.id == run.id } ?? 0) + 1)").textCase(nil)
         }
         if run.cameraStart != nil { video(run) }
-        cones(run)
+        if let w = session.course?.walk, !w.marks.isEmpty { ConeSection(run: run, runs: session.runs, walk: w) }
         if let s = session.report?.sections, (session.report?.compared ?? 0) > 1 {
             ThemedSection("Corners") {
                 ForEach(s) { c in
@@ -166,30 +166,6 @@ struct TrackView: View {
             }
             if !session.active {
                 NavigationLink(session.course?.walk == nil ? "Walk the course" : "Notes, or walk again") { WalkView(session: session, walk: session.walk) }
-            }
-        }
-    }
-
-    /// How close the car came to the cones from the walk.
-    @ViewBuilder private func cones(_ run: SavedRun) -> some View {
-        if let w = session.course?.walk, !w.marks.isEmpty {
-            let best = session.runs.filter { !$0.skip }.min { $0.time < $1.time }
-            Section {
-                ForEach(Array(w.marks.enumerated()), id: \.element.id) { i, m in
-                    HStack {
-                        Text("\(i + 1)").font(.callout.bold().monospacedDigit()).foregroundStyle(.orange).frame(width: 24)
-                        Text(m.note.isEmpty ? "Cone \(i + 1)" : m.note).font(.callout)
-                        Spacer()
-                        VStack(alignment: .trailing) {
-                            Text(run.gap(to: m).map(WalkMap.feet) ?? "no GPS").monospacedDigit()
-                            if let best, best.id != run.id, let g = best.gap(to: m) {
-                                Text("best run \(WalkMap.feet(g))").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            } header: { SectionTitle("Distance to your cones").textCase(nil) } footer: {
-                Text("From the side of the car, with the Dragy in the middle of it. On the walk, the Dragy gave its position to within \(WalkMap.feet(w.accuracy)). Compare runs with each other, and don't count inches.")
             }
         }
     }

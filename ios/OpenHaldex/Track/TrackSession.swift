@@ -23,7 +23,7 @@ final class TrackSession: ObservableObject {
     let gps = GpsLink()
     let camera = OsmoLink()
     let clips = ClipFetcher()
-    private(set) lazy var walk = WalkSession(gps: gps) { [weak self] in self?.use($0) }
+    private(set) lazy var walk = WalkSession(gps: gps) { [weak self] in self?.use($0, $1) }
     /// The connection test is using the camera.
     var cameraLent = false
 
@@ -292,6 +292,7 @@ final class TrackSession: ObservableObject {
         runs.append(run)
         scout = nil
         save(run)
+        saveSides()
         message = nil
         selected = run.id
         refreshReport()
@@ -314,6 +315,7 @@ final class TrackSession: ObservableObject {
         guard let i = runs.firstIndex(where: { $0.id == id }) else { return }
         edit(&runs[i])
         save(runs[i])
+        saveSides()
         refreshReport()
     }
 
@@ -329,8 +331,10 @@ final class TrackSession: ObservableObject {
     }
 
     /// The course from the walk: its lines time the first run already.
-    private func use(_ c: Course) {
+    private func use(_ c: Course, _ all: WalkRecord) {
         guard runs.isEmpty else { return }
+        archiveCourse()
+        try? JSONEncoder().encode(all).write(to: Self.folder(Self.day()).appendingPathComponent("walk_\(c.id).json"), options: .atomic)
         course = c
         detector.course = c
         message = nil
@@ -350,7 +354,23 @@ final class TrackSession: ObservableObject {
         runs = []
         selected = nil
         report = nil
-        try? FileManager.default.removeItem(at: Self.courseURL(Self.day()))
+        archiveCourse()
+    }
+    /// The cones and lines stay on the phone with the runs, under the course's name.
+    private func archiveCourse() {
+        let now = Self.courseURL(Self.day())
+        guard let old = (try? Data(contentsOf: now)).flatMap({ try? JSONDecoder().decode(Course.self, from: $0) }) else { return }
+        let to = Self.folder(Self.day()).appendingPathComponent("\(old.id).json")
+        try? FileManager.default.removeItem(at: to)
+        try? FileManager.default.moveItem(at: now, to: to)
+    }
+    /// Which side each cone is on, for working on the line after the event.
+    private func saveSides() {
+        guard let w = course?.walk, !w.marks.isEmpty, let any = runs.last else { return }
+        let sides = SavedRun.conePasses(w, run: any, runs: runs).map(\.side)
+        guard sides != w.marks.map(\.side) else { return }
+        for (i, s) in sides.enumerated() { course?.walk?.marks[i].side = s }
+        saveCourse()
     }
 
     /// Moves the start or finish line along the course and times every run again.

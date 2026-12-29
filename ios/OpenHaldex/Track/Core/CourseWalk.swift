@@ -7,7 +7,19 @@ struct CourseMark: Codable, Equatable, Identifiable {
     var note = ""
     /// Metres from the start along the walked path.
     var at: Double
+    /// How well the receiver knew its position at the cone, in metres.
+    var hAcc: Double?
+    /// The side of the car the cone was on in the runs, once they show it.
+    var side: ConeSide?
     var id: Double { at }
+}
+
+enum ConeSide: String, Codable { case left, right }
+
+/// Everything received on a walk, to work out the path again later.
+struct WalkRecord: Codable, Equatable {
+    var course: String
+    var fixes: [GPSFix]
 }
 
 /// The course as walked: a point about every metre.
@@ -100,7 +112,7 @@ struct CourseWalk {
             var at = along[fixAt.lastIndex { $0 <= m.count } ?? 0]
             // Two cones from one spot still are two cones.
             while out.marks.contains(where: { $0.at == at }) { at += 0.01 }
-            out.marks.append(CourseMark(lat: m.spot.lat, lon: m.spot.lon, note: m.note, at: at))
+            out.marks.append(CourseMark(lat: m.spot.lat, lon: m.spot.lon, note: m.note, at: at, hAcc: m.spot.hAcc))
         }
         return out
     }

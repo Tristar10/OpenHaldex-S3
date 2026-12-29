@@ -13,12 +13,13 @@ final class WalkSession: ObservableObject {
     @Published private(set) var message: String?
 
     private let gps: GpsLink
-    private let done: (Course) -> Void
+    private let done: (Course, WalkRecord) -> Void
     private var walk = CourseWalk()
     private var ticker: Task<Void, Never>?
-    private static let holdSeconds = 2.0
+    /// Every cone counts on a course with fifty of them.
+    private static func holdSeconds(_ s: Spot) -> Double { s == .cone ? 1 : 2 }
 
-    init(gps: GpsLink, done: @escaping (Course) -> Void) {
+    init(gps: GpsLink, done: @escaping (Course, WalkRecord) -> Void) {
         self.gps = gps
         self.done = done
     }
@@ -30,6 +31,7 @@ final class WalkSession: ObservableObject {
         message = nil
         holding = nil
         stage = .atStart
+        UIApplication.shared.isIdleTimerDisabled = true
         gps.start()
         ticker = Task { [weak self] in
             while !Task.isCancelled {
@@ -47,6 +49,7 @@ final class WalkSession: ObservableObject {
         holding = nil
         path = nil
         ticker?.cancel()
+        UIApplication.shared.isIdleTimerDisabled = false
         gps.stop()
     }
 
@@ -59,7 +62,7 @@ final class WalkSession: ObservableObject {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         let from = walk.fixes.count
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(Self.holdSeconds * 1e9))
+            try? await Task.sleep(nanoseconds: UInt64(Self.holdSeconds(s) * 1e9))
             guard let self, self.holding == s, self.stage != .off else { return }
             self.holding = nil
             let ok = self.settle(s, from: from)
@@ -82,7 +85,7 @@ final class WalkSession: ObservableObject {
                 message = "That is only \(WalkMap.feet(p.length)) from the start. Walk on to the finish, then tap."
                 return false
             }
-            done(c)
+            done(c, WalkRecord(course: c.id, fixes: walk.fixes))
             cancel()
         }
         return true
@@ -114,7 +117,10 @@ struct WalkView: View {
                     big("I'm at the start", "flag") { walk.tap(.start) }
                 case .walking:
                     dragy
-                    big("Mark a cone", "cone") { walk.tap(.cone) }
+                    big("Mark cone \((walk.path?.marks.count ?? 0) + 1)", "cone") { walk.tap(.cone) }
+                    if let n = walk.path?.marks.count, n > 0 {
+                        Button("Undo cone \(n)") { walk.removeMark(n - 1) }.disabled(walk.holding != nil)
+                    }
                     big("I'm at the finish", "flag.checkered") { walk.tap(.finish) }
                 }
                 if let m = walk.message { Text(m).font(.callout).foregroundStyle(.yellow) }
@@ -147,9 +153,9 @@ struct WalkView: View {
     private var help: String {
         if walk.holding != nil { return "Hold the Dragy still until the phone buzzes." }
         switch walk.stage {
-        case .off: return "Take the Dragy along. You can lock the phone between taps."
+        case .off: return "Take the Dragy along. The screen stays on, and locking the phone is fine too."
         case .atStart: return "Stand between the start lights with the Dragy, then tap."
-        case .walking: return "Hold the Dragy over a cone that decides your line, then tap. At the finish, stand between the lights."
+        case .walking: return "Mark every cone with a pointer and every slalom cone: hold the Dragy over the standing cone, tap, wait for the buzz. At the finish, stand between the lights."
         }
     }
 
@@ -197,10 +203,11 @@ struct WalkMap: View {
             var p = SwiftUI.Path()
             p.addLines(line.map(at))
             ctx.stroke(p, with: .color(Theme.cyan), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            let r = cones.count > 15 ? 6.0 : 9.0
             for (i, c) in cones.enumerated() {
                 let q = at(c)
-                ctx.fill(SwiftUI.Path(ellipseIn: CGRect(x: q.x - 9, y: q.y - 9, width: 18, height: 18)), with: .color(.orange))
-                ctx.draw(Text("\(i + 1)").font(.caption2.bold()).foregroundStyle(.black), at: q)
+                ctx.fill(SwiftUI.Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)), with: .color(.orange))
+                ctx.draw(Text("\(i + 1)").font(.system(size: r + 2, weight: .bold)).foregroundStyle(.black), at: q)
             }
             for (name, q) in [("Start", at(line[0])), ("Finish", at(line[line.count - 1]))] {
                 ctx.fill(SwiftUI.Path(ellipseIn: CGRect(x: q.x - 4, y: q.y - 4, width: 8, height: 8)), with: .color(.white))

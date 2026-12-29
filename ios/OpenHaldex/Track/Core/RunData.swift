@@ -27,8 +27,9 @@ struct SavedRun: Codable, Identifiable {
 
     /// The receiver sits in the middle of the car: half the width of an Audi TT.
     static let halfCar = 0.92
-    /// Metres between the side of the car and a cone at the closest moment of the run.
-    func gap(to m: CourseMark) -> Double? {
+    /// Metres from the middle of the car to a cone at the closest moment of the run.
+    /// Positive with the cone on the right, negative on the left.
+    func offset(to m: CourseMark) -> Double? {
         let here = Gate(lat: m.lat, lon: m.lon, heading: 0)
         var least: Double?
         for i in fixes.indices.dropFirst() where fixes[i - 1].time >= start && fixes[i].time <= finish && fixes[i].time - fixes[i - 1].time < 0.5 {
@@ -36,10 +37,39 @@ struct SavedRun: Codable, Identifiable {
             let dx = q.across - p.across, dy = q.along - p.along, l2 = dx * dx + dy * dy
             let u = l2 > 0 ? min(1, max(0, -(p.across * dx + p.along * dy) / l2)) : 0
             let d = hypot(p.across + u * dx, p.along + u * dy)
-            least = min(least ?? d, d)
+            if d < abs(least ?? .infinity) {
+                let left = dy * (p.across + u * dx) - dx * (p.along + u * dy) > 0
+                least = left ? -d : d
+            }
         }
         // Never closer than 15 m: a GPS hole, or a cone of another part of the lot.
-        return least.flatMap { $0 < 15 ? max(0, $0 - Self.halfCar) : nil }
+        return least.flatMap { abs($0) < 15 ? $0 : nil }
+    }
+
+    /// How a run passed one cone of the walk.
+    struct ConePass: Equatable {
+        /// The side of the car the cone is on, once the runs show it by more than the GPS error.
+        var side: ConeSide?
+        /// Metres between the side of the car and the cone.
+        var gap: Double?
+        /// The same on the best run, if that is another one.
+        var best: Double?
+        /// How much farther out than on the best run.
+        var wider: Double { gap.flatMap { g in best.map { g - $0 } } ?? 0 }
+    }
+
+    /// One for each cone, in the order of the walk.
+    static func conePasses(_ walk: WalkedPath, run: SavedRun, runs: [SavedRun]) -> [ConePass] {
+        let counted = runs.filter { !$0.skip }, best = counted.min { $0.time < $1.time }
+        return walk.marks.map { m in
+            let all = counted.compactMap { $0.offset(to: m) }
+            let mean = all.isEmpty ? 0 : all.reduce(0, +) / Double(all.count)
+            let side: ConeSide? = abs(mean) < max(halfCar, 1.5 * walk.accuracy) ? nil : mean > 0 ? .right : .left
+            func gap(_ r: SavedRun) -> Double? {
+                r.offset(to: m).map { max(0, (side == .right ? $0 : side == .left ? -$0 : abs($0)) - halfCar) }
+            }
+            return ConePass(side: side, gap: gap(run), best: best.flatMap { $0.id == run.id ? nil : gap($0) })
+        }
     }
 
     /// The run as the coach reads it (coach.js): 20 samples a second, starting

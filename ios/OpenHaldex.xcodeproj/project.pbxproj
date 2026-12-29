@@ -47,6 +47,7 @@
 		B596D251E061F9A6A5A5F74C /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 349E0C739FC7DAFE7ADDB626 /* Intents.swift */; };
 		BDA26310D9B77358EA0CF391 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB99B7A530E9B30895548B4 /* AppModel.swift */; };
 		CE767F1AC720A42DA3E55D21 /* SignalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9599C24654EF53E2EFF7FC77 /* SignalsView.swift */; };
+		D7E79ABBD3B7040D7813E8FB /* ConeSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD3808E5BE9342C783C8ECD8 /* ConeSection.swift */; };
 		DF0D667EFFF3A293811E5C23 /* RaceChronoSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92DD57F073C4B5F2230629F2 /* RaceChronoSetupView.swift */; };
 		DF3C2F78D592187F4A92F44A /* RunData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7825CFE709D4B32461709DC0 /* RunData.swift */; };
 		DF7F0D61A5022B5E215A2210 /* EngineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A387278F48E20F877E219446 /* EngineView.swift */; };
@@ -98,6 +99,7 @@
 		B747DFB43DDDDB4A11E8BEB8 /* TrackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackView.swift; sourceTree = "<group>"; };
 		BD010A96C7656A60BEF67A73 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		CB70341F8D1D5AF2B75031C0 /* CourseWalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseWalk.swift; sourceTree = "<group>"; };
+		CD3808E5BE9342C783C8ECD8 /* ConeSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConeSection.swift; sourceTree = "<group>"; };
 		CEB99B7A530E9B30895548B4 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		D02246DAC5848C5977AB6D77 /* RunDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunDetector.swift; sourceTree = "<group>"; };
 		D07A7B8ACCD31EEB367AFCF8 /* CarSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarSample.swift; sourceTree = "<group>"; };
@@ -125,6 +127,7 @@
 				31E6CA28ECE74F0A23D324D7 /* coach-bridge.js */,
 				B3597A3C8F39C54B9A4306F0 /* coach.js */,
 				EF200BFDE73F11463E8A2EB5 /* CoachEngine.swift */,
+				CD3808E5BE9342C783C8ECD8 /* ConeSection.swift */,
 				DD9269C7CB736E4094DB667A /* ConnectionTest.swift */,
 				2C424ECE410A069387634981 /* GpsLink.swift */,
 				B1D34A17FCFD4F1D4DC51EDC /* OsmoLink.swift */,
@@ -290,6 +293,7 @@
 				66054C8D4BA747F4186583CD /* ClipFetcher.swift in Sources */,
 				0529C190B77528B164BFC220 /* ClipProgress.swift in Sources */,
 				3115E271C68D4060FBC7B5AC /* CoachEngine.swift in Sources */,
+				D7E79ABBD3B7040D7813E8FB /* ConeSection.swift in Sources */,
 				0DDC9BBBB4EF3570FEDDB179 /* ConnectionTest.swift in Sources */,
 				F9231729AD51E5B4CC7BEC98 /* CourseWalk.swift in Sources */,
 				38A41DAFD3E04E49068EDFF8 /* DJIMedia.swift in Sources */,

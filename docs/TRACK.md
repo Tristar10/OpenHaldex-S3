@@ -5,7 +5,7 @@ Replaces RaceChrono at an event. Status is at the end.
 ## At an event
 
 0. On the course walk, take the Dragy: Track, **Walk the course**. Tap at the start, tap at the
-   finish, and if you like tap while holding the Dragy over the few cones that decide the line.
+   finish, and tap while holding the Dragy over each standing cone with a pointer and each slalom cone.
 1. Dragy, TT-Engine and the Osmo on. Open Track, tap **Start session**. The first time,
    accept the phone on the camera's screen.
 2. Drive. The lines from the walk start and end each run. Without a walk, the first run sets them.
@@ -20,13 +20,18 @@ Nothing to press between runs. Add cones by hand.
 
 ## Course walk
 
-- Each tap takes the mean position of the next 2 s, so hold the Dragy still until the phone buzzes.
+- Each tap takes the mean position of the next 2 s (1 s at a cone), so hold the Dragy still until
+  the phone buzzes.
 - The lines stand where you tapped, across the first and last 10 m of the path.
 - If the first run doesn't cross both lines, it sets new ones like without a walk, unless the car
   never came near the finish. The app says so.
 - Distance to a cone is measured from the side of the car: the Dragy sits in the middle, and a TT
   is 1.83 m wide. GPS drifts by up to a few feet between the walk and the runs, so runs
   compare well with each other and less well with a tape measure.
+
+- The side a cone is passed on comes from the runs, once it is clearer than the GPS error. It isn't
+  known from the walk, because the Dragy is held over the cone.
+- After a run, the page lists up to three cones where it was more than 2 ft wider than the best run.
 
 ## Test connections
 
@@ -65,7 +70,9 @@ share has every message from the devices, but no positions and no Wi-Fi password
 ## Files
 
 `Documents/Track/<day>/` (Files app, On My iPhone, OpenHaldex): `r<ms>.json` per run with the raw
-samples, `course.json` with the lines, `log_<time>.txt` with everything received, in case a run
+samples, `course.json` with the lines, the walked path and every cone (position, GPS accuracy, the side it
+was passed on), `course_<id>.json` for an earlier course that day, `walk_course_<id>.json` with every
+position from the walk, `log_<time>.txt` with everything received, in case a run
 is missed. `r<ms>.mp4` is the run's video.
 Sharing a run gives RaceChrono's CSV v3 layout.
 

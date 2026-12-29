@@ -265,6 +265,8 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(p.length, driven, accuracy: driven * 0.05)
         XCTAssertEqual(p.marks.count, 2)
         XCTAssertLessThan(p.marks[0].at, p.marks[1].at)
+        XCTAssertEqual(p.marks[0].hAcc, 1)
+        XCTAssertEqual(try JSONDecoder().decode(CourseMark.self, from: Data(#"{"lat":1,"lon":2,"note":"","at":3}"#.utf8)).side, nil)
         let c = try XCTUnwrap(CourseWalk.course(p, id: "w"))
         XCTAssertEqual(try JSONDecoder().decode(Course.self, from: JSONEncoder().encode(c)), c)
         var d = RunDetector(course: c), done: Pass?
@@ -277,11 +279,40 @@ final class WalkTests: XCTestCase {
         XCTAssertEqual(CourseWalk.metres(c.start.lat, c.start.lon, CourseBuilder.moved(c.start, along: p.pass, metres: 10).lat,
                                          CourseBuilder.moved(c.start, along: p.pass, metres: 10).lon).far, 10, accuracy: 1.5)
         let run = SavedRun(id: "r", day: "", courseId: "w", fixes: f, car: [:], start: cut.start, finish: cut.finish)
-        for m in p.marks { XCTAssertLessThan(try XCTUnwrap(run.gap(to: m)), 0.5) }
+        for g in SavedRun.conePasses(p, run: run, runs: [run]) {
+            XCTAssertLessThan(try XCTUnwrap(g.gap), 0.5)
+            XCTAssertNil(g.side)  // Driven over it: the GPS can't tell.
+            XCTAssertNil(g.best)
+        }
         let wide = SavedRun(id: "r", day: "", courseId: "w", fixes: SampleDrive.fixes(from: 1000, sideways: 4), car: [:], start: cut.start, finish: cut.finish)
-        let more = try p.marks.map { try XCTUnwrap(wide.gap(to: $0)) }.max()!
+        let more = try p.marks.map { try XCTUnwrap(SavedRun.conePasses(WalkedPath(lat: p.lat, lon: p.lon, marks: [$0], accuracy: 1), run: wide, runs: [wide])[0].gap) }.max()!
         XCTAssertTrue((1.5...3.8).contains(more), "\(more)")
-        XCTAssertNil(run.gap(to: CourseMark(lat: 30, lon: -95, at: 0)))
+        XCTAssertNil(run.offset(to: CourseMark(lat: 30, lon: -95, at: 0)))
+    }
+
+    /// A slalom due north: cones every 20 m, passed by turns on the left and the right.
+    func testSlalomSidesAndWhereARunWasWide() throws {
+        let deg = 6371000 * Double.pi / 180
+        func run(_ id: String, wide: Double, at cone: Int, finish: Double) -> SavedRun {
+            let f = (0...250).map { i -> GPSFix in
+                let y = Double(i) * 0.5, near = Int((y / 20).rounded())
+                var x = 2.0 * cos(.pi * y / 20)
+                if near == cone { x *= 1 + wide / 2 * max(0, cos(.pi * (y / 20 - Double(near)))) }
+                return GPSFix(time: Double(i) / 25, lat: 30 + y / deg, lon: -95 + x / (deg * cos(30 * .pi / 180)), speed: 12, heading: 0, hAcc: 0.6, sats: 20, good: true)
+            }
+            return SavedRun(id: id, day: "", courseId: "w", fixes: f, car: [:], start: 0, finish: finish)
+        }
+        // GPS half a metre off between the walk and the runs.
+        let marks = (1...5).map { CourseMark(lat: 30 + Double($0) * 20 / deg, lon: -95 + 0.5 / (deg * cos(30 * .pi / 180)), at: Double($0) * 20) }
+        let walk = WalkedPath(lat: [30, 30.001], lon: [-95, -95], marks: marks, accuracy: 0.6)
+        let best = run("a", wide: 0, at: 0, finish: 9.9), wide = run("b", wide: 1.5, at: 3, finish: 10)
+        let got = SavedRun.conePasses(walk, run: wide, runs: [best, wide])
+        XCTAssertEqual(got.map(\.side), [.right, .left, .right, .left, .right])
+        XCTAssertEqual(got.indices.max { got[$0].wider < got[$1].wider }, 2)
+        XCTAssertEqual(got[2].wider, 1.5, accuracy: 0.05)
+        XCTAssertEqual(try XCTUnwrap(got[1].gap), 2 - 0.5 - 0.92, accuracy: 0.05)
+        XCTAssertEqual(got[4].wider, 0, accuracy: 0.01)
+        XCTAssertTrue(SavedRun.conePasses(walk, run: best, runs: [best, wide]).allSatisfy { $0.best == nil })
     }
 
     func testWalkingOverTheStartIsNotARun() throws {
