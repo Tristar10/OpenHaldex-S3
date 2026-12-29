@@ -18,9 +18,13 @@ final class OsmoLink: NSObject, ObservableObject {
     nonisolated static let notifyChar = CBUUID(string: "FFF4")
     nonisolated static let writeChar = CBUUID(string: "FFF5")
 
-    @Published private(set) var state = LinkState.off
+    @Published private(set) var state = LinkState.off {
+        didSet { if state != oldValue { LinkLog.shared.add("remote", "\(state) \(name)") } }
+    }
     @Published private(set) var name = ""
-    @Published private(set) var recording = false
+    @Published private(set) var recording = false {
+        didSet { if recording != oldValue { LinkLog.shared.add("remote", recording ? "recording" : "not recording") } }
+    }
     @Published private(set) var mode = ""
     @Published private(set) var status: DJIRemote.Status?
     @Published private(set) var problem: String?
@@ -68,6 +72,8 @@ final class OsmoLink: NSObject, ObservableObject {
     func record(_ on: Bool) {
         guard state == .ready else { return }
         pending = (nextSeq(), on, Date(), 1)
+        problem = nil
+        LinkLog.shared.add("remote", on ? "-> record" : "-> stop")
         send(DJIRemote.record(on, seq: pending!.seq))
     }
 
@@ -142,6 +148,7 @@ final class OsmoLink: NSObject, ObservableObject {
     }
 
     private func received(_ f: DJIRemote.Frame) {
+        LinkLog.shared.message("remote", set: f.set, id: f.id, f.payload)
         if let v = DJIRemote.verdict(f) {
             guard v == .approved else { state = .rejected; problem = "The camera refused. Tap Retry and accept on its screen."; return }
             send(DJIRemote.acceptVerdict(deviceId: identity.id, seq: f.seq))
@@ -168,6 +175,7 @@ final class OsmoLink: NSObject, ObservableObject {
     }
 
     private func lost() {
+        LinkLog.shared.add("remote", "connection lost")
         clear()
         if wanted { state = .scanning; search() } else { state = .off }
     }

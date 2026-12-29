@@ -340,10 +340,12 @@ final class CameraFiles: @unchecked Sendable {
             await pipe.send(link.hello())
             let got = await pipe.receive(ms: 350).filter { link.received($0) }
             guard got.contains(where: Datalink.isHello) else { continue }
+            LinkLog.shared.add("wifi", "the camera said hello")
             for _ in 0..<3 { await listen(300) }
             if link.isStale {
                 // It clears by itself after a while; start over with new numbers.
                 stale += 1
+                LinkLog.shared.add("wifi", "still counting for an earlier connection")
                 link = Datalink()
                 _ = await pipe.receive(ms: 500 * stale)
                 continue
@@ -367,6 +369,7 @@ final class CameraFiles: @unchecked Sendable {
             await tell(2, 0x0C, [1, 1, 0, 1], to: 0x01)
             for _ in 0..<5 where !playback { await listen(200) }
         }
+        LinkLog.shared.add("wifi", playback ? "playback mode" : "playback mode not confirmed")
         // The card isn't readable the moment playback starts.
         for _ in 0..<2 { await present(); await listen(850) }
     }
@@ -393,7 +396,13 @@ final class CameraFiles: @unchecked Sendable {
                 if quiet >= (proceeded && !list.started ? 18 : 8) { break }
             }
             await tell(0, 0x26, ClipList.release(counter), to: 0x01)
-            if let b = list.bytes { return CameraClip.parse(b, store: store) }
+            if let b = list.bytes {
+                let clips = CameraClip.parse(b, store: store)
+                LinkLog.shared.add("wifi", "\(store): list of \(b.count) bytes, \(clips.count) videos")
+                if clips.isEmpty { LinkLog.shared.add("wifi", LinkLog.hex(b, most: 700)) }
+                return clips
+            }
+            LinkLog.shared.add("wifi", "\(store): no full list (opened \(list.opened), waiting \(list.waiting), started \(list.started))")
             // Opened but empty: nothing there, or not readable yet. Ask again.
             broken = broken || list.started || list.waiting
             await present()

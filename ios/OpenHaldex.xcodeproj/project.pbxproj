@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0529C190B77528B164BFC220 /* ClipProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16E4A2F3C1C59087ACBB5807 /* ClipProgress.swift */; };
+		0DDC9BBBB4EF3570FEDDB179 /* ConnectionTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD9269C7CB736E4094DB667A /* ConnectionTest.swift */; };
 		120E1CA7BD6304CB9E534C2C /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD010A96C7656A60BEF67A73 /* HomeView.swift */; };
 		12F205D05EA56012D6961619 /* coach-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 31E6CA28ECE74F0A23D324D7 /* coach-bridge.js */; };
 		1BDE3980879B28C8EAA75C76 /* OsmoLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D34A17FCFD4F1D4DC51EDC /* OsmoLink.swift */; };
@@ -31,6 +33,7 @@
 		73C94EF30438EF3CEA158530 /* LaunchOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 837A6B236729B86F4B0F2620 /* LaunchOverlay.swift */; };
 		7BAA326D201E9FF0E37B9318 /* HeadUnitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CF696F0E49925FD44FD68A3 /* HeadUnitView.swift */; };
 		7C2050682863C7E9A5798AC6 /* HaldexVisual.swift in Sources */ = {isa = PBXBuildFile; fileRef = 342ADED42F0DEFC36FA2380B /* HaldexVisual.swift */; };
+		86E7D35D9EF8461A90FE6945 /* LinkLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AD653DC5694B78E287FDD2E /* LinkLog.swift */; };
 		894F8CA2AC97C8C3F594EEB5 /* TrackSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BF9A5EED84EBE62270430EA /* TrackSession.swift */; };
 		89D43AA8BD0FF12CB3777B5B /* SessionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8252407AFCC8EE53113D1FE6 /* SessionMonitor.swift */; };
 		92A2B165B1327C31D42A33C4 /* JSON.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99BA09E828C74B2F4057CE2D /* JSON.swift */; };
@@ -58,7 +61,9 @@
 /* Begin PBXFileReference section */
 		0062AAC7FC89966B8CBB4D69 /* SampleDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleDrive.swift; sourceTree = "<group>"; };
 		04587B7051FC6AA9C6D13F66 /* ClipFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipFetcher.swift; sourceTree = "<group>"; };
+		0AD653DC5694B78E287FDD2E /* LinkLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkLog.swift; sourceTree = "<group>"; };
 		162BA6373FAE4903F60581E1 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		16E4A2F3C1C59087ACBB5807 /* ClipProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipProgress.swift; sourceTree = "<group>"; };
 		1D37456D4B1D5321E4046A59 /* MoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreView.swift; sourceTree = "<group>"; };
 		1E9F05D36C8D8E4F795B8C48 /* BootsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BootsView.swift; sourceTree = "<group>"; };
 		1EB5044CF7C391466E17B684 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -98,6 +103,7 @@
 		D4F756F69038E5D760DB064D /* DriveLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveLogger.swift; sourceTree = "<group>"; };
 		D7534879575254764EBF9245 /* DJIRemote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DJIRemote.swift; sourceTree = "<group>"; };
 		D9BA7AFB9124AB403D0C4630 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		DD9269C7CB736E4094DB667A /* ConnectionTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionTest.swift; sourceTree = "<group>"; };
 		E0EAD7102EDB5DC4D14BEF86 /* OpenHaldexApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenHaldexApp.swift; sourceTree = "<group>"; };
 		EF200BFDE73F11463E8A2EB5 /* CoachEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachEngine.swift; sourceTree = "<group>"; };
 		F6A2E2D9C70FAB0EB1AFFD27 /* DJIMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DJIMedia.swift; sourceTree = "<group>"; };
@@ -111,9 +117,11 @@
 			isa = PBXGroup;
 			children = (
 				04587B7051FC6AA9C6D13F66 /* ClipFetcher.swift */,
+				16E4A2F3C1C59087ACBB5807 /* ClipProgress.swift */,
 				31E6CA28ECE74F0A23D324D7 /* coach-bridge.js */,
 				B3597A3C8F39C54B9A4306F0 /* coach.js */,
 				EF200BFDE73F11463E8A2EB5 /* CoachEngine.swift */,
+				DD9269C7CB736E4094DB667A /* ConnectionTest.swift */,
 				2C424ECE410A069387634981 /* GpsLink.swift */,
 				B1D34A17FCFD4F1D4DC51EDC /* OsmoLink.swift */,
 				49D21AB5B7A087A29E5EFF95 /* RunVideo.swift */,
@@ -132,6 +140,7 @@
 				D7534879575254764EBF9245 /* DJIRemote.swift */,
 				B19ECFD1FDC9523E441786E1 /* Dragy.swift */,
 				6537A0C757DCF76B05CF0F21 /* GPSFix.swift */,
+				0AD653DC5694B78E287FDD2E /* LinkLog.swift */,
 				7825CFE709D4B32461709DC0 /* RunData.swift */,
 				D02246DAC5848C5977AB6D77 /* RunDetector.swift */,
 				0062AAC7FC89966B8CBB4D69 /* SampleDrive.swift */,
@@ -273,7 +282,9 @@
 				42EA109682B74C495BD5DB34 /* BootsView.swift in Sources */,
 				39A0501E8D642B4B51BE9720 /* CarSample.swift in Sources */,
 				66054C8D4BA747F4186583CD /* ClipFetcher.swift in Sources */,
+				0529C190B77528B164BFC220 /* ClipProgress.swift in Sources */,
 				3115E271C68D4060FBC7B5AC /* CoachEngine.swift in Sources */,
+				0DDC9BBBB4EF3570FEDDB179 /* ConnectionTest.swift in Sources */,
 				38A41DAFD3E04E49068EDFF8 /* DJIMedia.swift in Sources */,
 				B21252D198319FC5678DB748 /* DJIRemote.swift in Sources */,
 				1FBBE364387750D547CCC2CB /* DashboardView.swift in Sources */,
@@ -291,6 +302,7 @@
 				B596D251E061F9A6A5A5F74C /* Intents.swift in Sources */,
 				92A2B165B1327C31D42A33C4 /* JSON.swift in Sources */,
 				73C94EF30438EF3CEA158530 /* LaunchOverlay.swift in Sources */,
+				86E7D35D9EF8461A90FE6945 /* LinkLog.swift in Sources */,
 				E833D7EFC1162A219060E64A /* LogViewerView.swift in Sources */,
 				5558A0EF921E531EE87733B0 /* ModesView.swift in Sources */,
 				67EBBAB333255824A6968745 /* MoreView.swift in Sources */,

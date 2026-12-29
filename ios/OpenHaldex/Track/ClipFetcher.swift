@@ -24,7 +24,13 @@ final class ClipFetcher: ObservableObject {
         case failed(String)
     }
 
-    @Published private(set) var phase = Phase.idle
+    @Published private(set) var phase = Phase.idle {
+        didSet {
+            guard phase != oldValue else { return }
+            if case .join(let name, _) = phase { LinkLog.shared.add("clips", "waiting for the phone to join \(name)") }
+            else { LinkLog.shared.add("clips", "\(phase)") }
+        }
+    }
     var busy: Bool { task != nil }
     /// It has worked before, so the phone knows the camera's Wi-Fi.
     var trusted: Bool { UserDefaults.standard.bool(forKey: "osmoClipsWorked") }
@@ -103,6 +109,7 @@ final class ClipFetcher: ObservableObject {
                 do { clips += try await files.clips(store) } catch is CancellationError { throw CancellationError() } catch { failure = error }
             }
             if clips.isEmpty, let failure { throw failure }
+            LinkLog.shared.add("clips", "\(clips.count) on the camera, newest " + clips.sorted { $0.name > $1.name }.prefix(3).map { "\($0.name) \($0.seconds) s" }.joined(separator: ", "))
             var used = taken, jobs: [(Want, CameraClip)] = []
             for w in wants.reversed() {
                 guard let c = CameraClip.match(clips, started: w.started, seconds: w.seconds, taken: used, newest: w.newest) else { continue }
@@ -151,10 +158,12 @@ final class ClipFetcher: ObservableObject {
             do {
                 let (file, reply) = try await session.download(from: url)
                 let code = (reply as? HTTPURLResponse)?.statusCode ?? 0
+                LinkLog.shared.add("clips", "\(url.absoluteString): \(code), \(reply.expectedContentLength) bytes")
                 if code == 200 { return file }
                 last = Problem(text: "The camera answered \(code) for the clip.")
             } catch {
                 if Task.isCancelled { throw CancellationError() }
+                LinkLog.shared.add("clips", "\(url.absoluteString): \((error as NSError).domain) \((error as NSError).code)")
                 last = error
             }
             // It also says "not found" when it is only busy (Osmosis).
@@ -295,6 +304,7 @@ private final class OsmoKeys: NSObject {
     }
 
     private func received(_ f: Duml.Frame) {
+        LinkLog.shared.message("camera", set: f.set, id: f.id, f.payload)
         if let a = DJIPairing.answer(f) { send(a) }
         switch DJIPairing.event(f) {
         case .paired: paired = true; asking = false
@@ -325,11 +335,13 @@ extension OsmoKeys: CBCentralManagerDelegate, CBPeripheralDelegate {
         }
     }
     nonisolated func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
+        LinkLog.shared.add("camera", "Bluetooth connected, \(p.maximumWriteValueLength(for: .withoutResponse)) bytes per message")
         p.discoverServices([OsmoLink.service])
     }
     nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         MainActor.assumeIsolated {
             // The Wi-Fi often stays up without Bluetooth, so this only matters before the password is here.
+            LinkLog.shared.add("camera", "Bluetooth lost")
             guard self.camera != nil, self.password == nil else { return }
             self.loop?.cancel()
             self.begun = false

@@ -13,11 +13,15 @@ final class GpsLink: NSObject, ObservableObject {
     nonisolated static let shakeChar = CBUUID(string: "FD03")
     nonisolated static let batteryChar = CBUUID(string: "FD04")
 
-    @Published private(set) var state = LinkState.off
+    @Published private(set) var state = LinkState.off {
+        didSet { if state != oldValue { LinkLog.shared.add("dragy", "\(state) \(name)") } }
+    }
     @Published private(set) var name = ""
     @Published private(set) var battery: Int?
     /// Fixes per second as they really arrive.
-    @Published private(set) var rate = 0
+    @Published private(set) var rate = 0 {
+        didSet { if abs(rate - oldValue) > 2 { LinkLog.shared.add("dragy", "\(rate) Hz") } }
+    }
     /// The newest fix, refreshed once a second for the screen. `onFix` gets them all.
     @Published private(set) var shown: GPSFix?
     /// Set when the receiver can't run at 25 Hz as it is.
@@ -130,6 +134,8 @@ final class GpsLink: NSObject, ObservableObject {
 
     private func received(_ data: Data, at arrival: Double) {
         for frame in stream.push([UInt8](data)) {
+            // Class 1 is position data, which stays out of the log.
+            if frame.cls != 0x01 { LinkLog.shared.message("dragy", set: frame.cls, id: frame.id, frame.payload) }
             if let r = Dragy.reply(frame) {
                 switch r {
                 case .performance(let on): performance = on
@@ -148,6 +154,7 @@ final class GpsLink: NSObject, ObservableObject {
     }
 
     private func lost() {
+        LinkLog.shared.add("dragy", "connection lost")
         clear()
         guard wanted else { return }
         state = .scanning
@@ -195,6 +202,7 @@ extension GpsLink: CBPeripheralDelegate {
         MainActor.assumeIsolated {
             guard p === self.peripheral else { return }
             for c in service.characteristics ?? [] { self.chars[c.uuid] = c }
+            LinkLog.shared.add("dragy", "has " + (service.characteristics ?? []).map { "\($0.uuid.uuidString):\($0.properties.rawValue)" }.joined(separator: " "))
             if let c = self.chars[Self.batteryChar] { p.readValue(for: c) }
             if let c = self.chars[Self.dataChar] { p.setNotifyValue(true, for: c) }
         }

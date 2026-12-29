@@ -44,6 +44,16 @@ final class MediaTests: XCTestCase {
         XCTAssertNil(DJIPairing.answer(reply(0x46, [1])))
     }
 
+    func testTheLogHasNoPassword() {
+        let log = LinkLog()
+        log.message("camera", set: 7, id: 7, [0, 4] + Array("Osmo".utf8))
+        log.message("camera", set: 7, id: 7, [0, 4] + Array("Osmo".utf8))
+        log.message("camera", set: 7, id: 0x0E, [0, 6] + Array("secret".utf8))
+        XCTAssertEqual(log.text.split(separator: "\n").count, 2, "repeats are left out")
+        XCTAssertTrue(log.text.contains(LinkLog.hex(Array("Osmo".utf8))))
+        XCTAssertFalse(log.text.contains(LinkLog.hex(Array("secret".utf8))))
+    }
+
     func testClipsOfARealAction6() throws {
         let card = CameraClip.parse(cardList, store: .card), inside = CameraClip.parse(builtInList, store: .builtIn)
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: card.map { ($0.bytes, $0.ending) }), [127_391_571: "MP4", 42_051_246: "MP4"])

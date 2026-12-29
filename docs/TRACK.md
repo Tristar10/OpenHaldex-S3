@@ -17,6 +17,12 @@ Replaces RaceChrono at an event. Status is at the end.
 
 Nothing to press between runs. Add cones by hand.
 
+## Test connections
+
+Track, **Test the Dragy and the Osmo** (when no session is running) tries each device by itself,
+standing still. The Osmo test records one short clip, downloads it and plays it. The log it can
+share has every message from the devices, but no positions and no Wi-Fi password.
+
 ## Data
 
 | Source | Link | Rate |

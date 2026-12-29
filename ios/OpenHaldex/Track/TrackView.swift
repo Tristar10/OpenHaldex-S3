@@ -41,6 +41,9 @@ struct TrackView: View {
             if session.runs.isEmpty, !session.active {
                 Section { Button("Show an example") { session.showExample() } }
             }
+            if !session.active, !session.example {
+                Section { NavigationLink("Test the Dragy and the Osmo") { ConnectionTestView(session: session) } }
+            }
         }
         .navigationTitle(session.example ? "Track (example)" : "Track")
         .toolbar { if session.example { Button("Close example") { session.endExample() } } }
@@ -156,32 +159,13 @@ struct TrackView: View {
             if let v = session.video(run) {
                 RunVideo(url: v.url, start: v.start, sections: session.report?.sections ?? [])
             }
-            switch clips.phase {
-            case .idle:
-                if run.clip == nil { Button("Get videos from the Osmo") { session.getClips() }.disabled(session.onCourse || camera.recording) }
-            case .bluetooth: working("Asking the camera")
-            case .approve: working("Accept the phone on the camera's screen")
-            case .join(let name, let password):
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Join the camera's Wi-Fi").font(.headline)
-                    Text("Open Settings, Wi-Fi, choose \(name) and paste the password. Then come back here. Later the phone should join by itself.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    Button("Copy password") { UIPasteboard.general.string = password }.buttonStyle(.bordered)
-                }
-                cancelClips
-            case .listing: working("Looking for the clips")
-            case .downloading(let n, let of): working(of == 1 ? "Downloading the clip" : "Downloading clip \(n) of \(of)")
-            case .failed(let why):
-                Text(why).font(.callout).foregroundStyle(.yellow)
-                Button("Try again") { session.getClips() }
+            ClipProgress(clips: clips)
+            if !clips.busy, run.clip == nil {
+                Button(clips.phase == .idle ? "Get videos from the Osmo" : "Try again") { session.getClips() }
+                    .disabled(session.onCourse || camera.recording)
             }
         }
     }
-    @ViewBuilder private func working(_ what: String) -> some View {
-        HStack(spacing: 10) { ProgressView(); Text(what) }
-        cancelClips
-    }
-    private var cancelClips: some View { Button("Cancel") { clips.cancel() } }
 
     private var runList: some View {
         ThemedSection("Runs") {
