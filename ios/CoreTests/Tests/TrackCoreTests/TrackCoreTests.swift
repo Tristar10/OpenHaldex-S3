@@ -223,6 +223,102 @@ final class RunTests: XCTestCase {
     }
 }
 
+final class WalkTests: XCTestCase {
+    /// Walks a driven path at 1.4 m/s with the receiver wandering by about half a metre.
+    static func walk(_ drive: [GPSFix], from t0: Double, cones: [Int] = [], off: Double = 0) -> (path: WalkedPath, walk: CourseWalk)? {
+        var w = CourseWalk(), t = t0
+        let deg = 6371000 * Double.pi / 180
+        func add(_ f: GPSFix, _ n: Int) {
+            for _ in 0..<n {
+                var g = f
+                g.time = t
+                g.lat += (off + 0.5 * sin(t / 7)) / deg
+                g.lon += 0.5 * cos(t / 5) / deg
+                g.speed = 1.4
+                g.hAcc = 1
+                w.push(g)
+                t += 0.04
+            }
+        }
+        func hold(_ f: GPSFix) -> Int { let i = w.fixes.count; add(f, 50); return i }
+        add(drive[0], 200)
+        let begin = hold(drive[0])
+        guard w.setStart(heldFrom: begin) else { return nil }
+        var left = 0.0
+        for i in drive.indices.dropFirst() {
+            left += CourseWalk.metres(drive[i - 1].lat, drive[i - 1].lon, drive[i].lat, drive[i].lon).far
+            while left > 0.056 { add(drive[i], 1); left -= 0.056 }
+            if cones.contains(i) {
+                let from = hold(drive[i])
+                guard w.addMark(heldFrom: from) else { return nil }
+            }
+        }
+        let end = hold(drive.last!)
+        return w.path(finishHeldFrom: end).map { ($0, w) }
+    }
+    func between(_ f: [GPSFix], _ a: Double, _ b: Double) -> [GPSFix] { f.filter { $0.time >= a && $0.time <= b } }
+
+    func testWalkedLinesTimeTheFirstRun() throws {
+        let f = SampleDrive.fixes(from: 1000)
+        let lap = between(f, 1005, 1030), (p, _) = try XCTUnwrap(Self.walk(lap, from: 100, cones: [200, 400]))
+        let driven = zip(lap, lap.dropFirst()).reduce(0) { $0 + CourseWalk.metres($1.0.lat, $1.0.lon, $1.1.lat, $1.1.lon).far }
+        XCTAssertEqual(p.length, driven, accuracy: driven * 0.05)
+        XCTAssertEqual(p.marks.count, 2)
+        XCTAssertLessThan(p.marks[0].at, p.marks[1].at)
+        let c = try XCTUnwrap(CourseWalk.course(p, id: "w"))
+        XCTAssertEqual(try JSONDecoder().decode(Course.self, from: JSONEncoder().encode(c)), c)
+        var d = RunDetector(course: c), done: Pass?
+        XCTAssertTrue(d.staged(f[0]))
+        for x in f { if case .finished(let q)? = d.push(x) { done = q } }
+        let cut = try XCTUnwrap(CourseBuilder.cut(try XCTUnwrap(done), c))
+        XCTAssertEqual(cut.start, 1005, accuracy: 0.25)
+        XCTAssertEqual(cut.finish, 1030, accuracy: 0.1)
+        // Moving a line along the walk, before any run.
+        XCTAssertEqual(CourseWalk.metres(c.start.lat, c.start.lon, CourseBuilder.moved(c.start, along: p.pass, metres: 10).lat,
+                                         CourseBuilder.moved(c.start, along: p.pass, metres: 10).lon).far, 10, accuracy: 1.5)
+        let run = SavedRun(id: "r", day: "", courseId: "w", fixes: f, car: [:], start: cut.start, finish: cut.finish)
+        for m in p.marks { XCTAssertLessThan(try XCTUnwrap(run.gap(to: m)), 0.5) }
+        let wide = SavedRun(id: "r", day: "", courseId: "w", fixes: SampleDrive.fixes(from: 1000, sideways: 4), car: [:], start: cut.start, finish: cut.finish)
+        let more = try p.marks.map { try XCTUnwrap(wide.gap(to: $0)) }.max()!
+        XCTAssertTrue((1.5...3.8).contains(more), "\(more)")
+        XCTAssertNil(run.gap(to: CourseMark(lat: 30, lon: -95, at: 0)))
+    }
+
+    func testWalkingOverTheStartIsNotARun() throws {
+        let lap = between(SampleDrive.fixes(from: 1000), 1005, 1030), (p, w) = try XCTUnwrap(Self.walk(lap, from: 100))
+        var d = RunDetector(course: CourseWalk.course(p, id: "w"))
+        XCTAssertEqual(w.fixes.compactMap { d.push($0) }, [])
+    }
+
+    func testTooShortOrWithoutPosition() throws {
+        var w = CourseWalk()
+        XCTAssertFalse(w.setStart(heldFrom: 0))
+        XCTAssertNil(w.path())
+        let short = between(SampleDrive.fixes(from: 1000), 1005, 1007)
+        XCTAssertNil(CourseWalk.course(try XCTUnwrap(Self.walk(short, from: 100)).path, id: "w"))
+        w.push(short[0])
+        XCTAssertTrue(w.setStart(heldFrom: 0))
+        XCTAssertNil(w.path())
+    }
+
+    func testLinesThatDontFitGiveWayToTheRun() throws {
+        let f = SampleDrive.fixes(from: 1000), lap = between(f, 1005, 1030)
+        var scout = RunDetector(), pass: Pass?
+        for x in f { if case .finished(let q)? = scout.push(x) { pass = q } }
+        let run = try XCTUnwrap(pass)
+        // 20 m beside the course: the car misses both lines.
+        var c = try XCTUnwrap(CourseWalk.course(try XCTUnwrap(Self.walk(lap, from: 100)).path, id: "w"))
+        let good = c
+        c.start.lon += 20 / 96_600; c.finish.lon += 20 / 96_600
+        XCTAssertNil(CourseBuilder.cut(run, c))
+        guard case .good(let new)? = CourseWalk.refit(c, to: run) else { return XCTFail() }
+        XCTAssertNotNil(CourseBuilder.cut(run, new))
+        XCTAssertNotNil(new.walk)
+        // A run that stopped halfway keeps the walked lines.
+        XCTAssertEqual(CourseWalk.refit(good, to: Pass(fixes: run.fixes.filter { $0.time < 1020 })), .unfinished)
+    }
+}
+
 /// Replays real RaceChrono exports if TRACK_CSV_DIR points at a folder of them, and
 /// compares this code's times with RaceChrono's. Nobody's GPS tracks live in this repo.
 final class RealRunTests: XCTestCase {
@@ -252,7 +348,7 @@ final class RealRunTests: XCTestCase {
         let files = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: dir), includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "csv" && $0.lastPathComponent.hasPrefix(prefix) }.sorted { $0.path < $1.path }
         XCTAssertFalse(files.isEmpty)
-        var course: Course?, auto: Course?, runs: [[String: Any]] = []
+        var course: Course?, auto: Course?, walked: Course?, runs: [[String: Any]] = []
         for u in files {
             guard let (f, lap, _) = try load(u) else { continue }
             var d = RunDetector()
@@ -274,6 +370,9 @@ final class RealRunTests: XCTestCase {
             }
             var timed = RunDetector(course: auto)
             line += " withLines=" + f.compactMap { x -> String? in timed.push(x).map { e in if case .finished = e { return "finished" }; return "\(e)" } }.joined(separator: ",")
+            // Walked before the first run, with a wandering receiver: how far off are the times?
+            if walked == nil, let w = WalkTests.walk(f.filter { lap.contains($0.time) }, from: 100) { walked = CourseWalk.course(w.path, id: "w") }
+            if let w = walked, let c = CourseBuilder.cut(Pass(fixes: f), w) { line += String(format: " walkedLines=%.3f", c.finish - c.start) }
             print(line)
             if let m = mine {
                 let r = SavedRun(id: "r\(Int(m.start * 1000))", day: "", courseId: "rc", fixes: f, car: [:], start: m.start, finish: m.finish)

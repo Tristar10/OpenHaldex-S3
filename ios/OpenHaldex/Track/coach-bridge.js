@@ -19,6 +19,6 @@ globalThis.coachReport = function (runsJson, focusId) {
       isBest: s.isBest, x: r2(on.x[s.me ? s.me.sMin : Math.round((s.a + s.b) / 2)]), y: r2(on.y[s.me ? s.me.sMin : Math.round((s.a + s.b) / 2)]),
       from: Math.floor(s.a / step), to: Math.ceil(s.b / step), at: r2(on.t[s.a]),
     })),
-    path: { x: pick(on.x), y: pick(on.y) },
+    path: { x: pick(on.x), y: pick(on.y), lat: res.ref.o.lat, lon: res.ref.o.lon },
   });
 };

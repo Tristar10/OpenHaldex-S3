@@ -4,18 +4,29 @@ Replaces RaceChrono at an event. Status is at the end.
 
 ## At an event
 
+0. On the course walk, take the Dragy: Track, **Walk the course**. Tap at the start, tap at the
+   finish, and if you like tap while holding the Dragy over the few cones that decide the line.
 1. Dragy, TT-Engine and the Osmo on. Open Track, tap **Start session**. The first time,
    accept the phone on the camera's screen.
-2. Drive. The first run sets the start and finish lines. After that, the lines start and
-   end each run. The camera records from the start line to 3 s after the finish.
+2. Drive. The lines from the walk start and end each run. Without a walk, the first run sets them.
+   The camera records from the start line to 3 s after the finish.
 3. After the run the page shows the time, one thing to change next, the map and every corner.
-
 4. **Get videos from the Osmo** under Video fetches the small copy of each run's clip. The
    first time, the app shows the camera's Wi-Fi name and password to join in Settings. Once
    it has worked, the app fetches each clip by itself after the run. The corner buttons jump
    to each corner in the clip.
 
 Nothing to press between runs. Add cones by hand.
+
+## Course walk
+
+- Each tap takes the mean position of the next 2 s, so hold the Dragy still until the phone buzzes.
+- The lines stand where you tapped, across the first and last 10 m of the path.
+- If the first run doesn't cross both lines, it sets new ones like without a walk, unless the car
+  never came near the finish. The app says so.
+- Distance to a cone is measured from the side of the car: the Dragy sits in the middle, and a TT
+  is 1.83 m wide. GPS drifts by up to a few feet between the walk and the runs, so runs
+  compare well with each other and less well with a tape measure.
 
 ## Test connections
 

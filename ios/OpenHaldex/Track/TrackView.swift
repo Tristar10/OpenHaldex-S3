@@ -32,12 +32,14 @@ struct TrackView: View {
             } footer: {
                 if session.active {
                     Text(session.onCourse ? "On course." : session.course == nil
-                         ? "Drive your first run. It sets the start and finish lines."
+                         ? "Drive your first run. It sets the start and finish lines, or walk the course first."
                          : "Ready. The next run starts by itself at the start line.")
                 }
             }
             if let run = focus { result(run) }
-            if !session.runs.isEmpty { runList; courseLines }
+            if !session.runs.isEmpty { runList }
+            if session.runs.isEmpty, !session.example { walkSection }
+            if !session.runs.isEmpty || session.course != nil { courseLines }
             if session.runs.isEmpty, !session.active {
                 Section { Button("Show an example") { session.showExample() } }
             }
@@ -128,12 +130,13 @@ struct TrackView: View {
             } else if session.report?.isBest == true {
                 Text("Your best in every corner so far. Do it again.").font(.title3.bold())
             }
-            if let r = session.report, let path = r.path, let s = r.sections { CourseMap(path: path, sections: s).frame(height: 260) }
+            if let r = session.report, let path = r.path, let s = r.sections { CourseMap(path: path, sections: s, marks: session.course?.walk?.marks ?? []).frame(height: 260) }
             ForEach(session.report?.warnings ?? [], id: \.self) { Text($0).font(.footnote).foregroundStyle(.yellow) }
         } header: {
             SectionTitle("Run \((session.runs.firstIndex { $0.id == run.id } ?? 0) + 1)").textCase(nil)
         }
         if run.cameraStart != nil { video(run) }
+        cones(run)
         if let s = session.report?.sections, (session.report?.compared ?? 0) > 1 {
             ThemedSection("Corners") {
                 ForEach(s) { c in
@@ -150,6 +153,43 @@ struct TrackView: View {
                             .monospacedDigit().foregroundStyle(CourseMap.color(c))
                     }
                 }
+            }
+        }
+    }
+
+    private var walkSection: some View {
+        ThemedSection("Course walk") {
+            if let w = session.course?.walk {
+                WalkMap(path: w).frame(height: 220)
+                ValueRow("Length", WalkMap.feet(w.length))
+                if !w.marks.isEmpty { ValueRow("Cones", "\(w.marks.count)") }
+            }
+            if !session.active {
+                NavigationLink(session.course?.walk == nil ? "Walk the course" : "Notes, or walk again") { WalkView(session: session, walk: session.walk) }
+            }
+        }
+    }
+
+    /// How close the car came to the cones from the walk.
+    @ViewBuilder private func cones(_ run: SavedRun) -> some View {
+        if let w = session.course?.walk, !w.marks.isEmpty {
+            let best = session.runs.filter { !$0.skip }.min { $0.time < $1.time }
+            Section {
+                ForEach(Array(w.marks.enumerated()), id: \.element.id) { i, m in
+                    HStack {
+                        Text("\(i + 1)").font(.callout.bold().monospacedDigit()).foregroundStyle(.orange).frame(width: 24)
+                        Text(m.note.isEmpty ? "Cone \(i + 1)" : m.note).font(.callout)
+                        Spacer()
+                        VStack(alignment: .trailing) {
+                            Text(run.gap(to: m).map(WalkMap.feet) ?? "no GPS").monospacedDigit()
+                            if let best, best.id != run.id, let g = best.gap(to: m) {
+                                Text("best run \(WalkMap.feet(g))").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            } header: { SectionTitle("Distance to your cones").textCase(nil) } footer: {
+                Text("From the side of the car, with the Dragy in the middle of it. On the walk, the Dragy gave its position to within \(WalkMap.feet(w.accuracy)). Compare runs with each other, and don't count inches.")
             }
         }
     }
@@ -205,7 +245,7 @@ struct TrackView: View {
         } header: {
             SectionTitle("Course").textCase(nil)
         } footer: {
-            Text("The lines are a guess from your first run. If times are off by the same amount on every run, move a line toward where the timing lights stand. Every run is timed again.")
+            Text((session.course?.walk == nil ? "The lines are a guess from your first run." : "The lines are where you stood on your walk.") + " If times are off by the same amount on every run, move a line toward where the timing lights stand. Every run is timed again.")
         }
     }
 
@@ -231,6 +271,7 @@ struct TrackView: View {
 struct CourseMap: View {
     let path: CoachReport.Path
     let sections: [CoachReport.Section]
+    var marks: [CourseMark] = []
 
     static func color(_ s: CoachReport.Section) -> Color {
         guard let l = s.loss else { return .gray }
@@ -252,6 +293,12 @@ struct CourseMap: View {
                 p.move(to: at(path.x[a], path.y[a]))
                 for i in (a + 1)...b { p.addLine(to: at(path.x[i], path.y[i])) }
                 ctx.stroke(p, with: .color(Self.color(s)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            }
+            let origin = Gate(lat: path.lat, lon: path.lon, heading: 0)
+            for m in marks {
+                let p = origin.position(GPSFix(time: 0, lat: m.lat, lon: m.lon, speed: 0, heading: 0, hAcc: 0, sats: 0, good: true))
+                let c = at(p.across, p.along)
+                ctx.fill(SwiftUI.Path(ellipseIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)), with: .color(.orange))
             }
             for s in sections {
                 let c = at(s.x, s.y)

@@ -25,6 +25,23 @@ struct SavedRun: Codable, Identifiable {
 
     var time: Double { finish - start }
 
+    /// The receiver sits in the middle of the car: half the width of an Audi TT.
+    static let halfCar = 0.92
+    /// Metres between the side of the car and a cone at the closest moment of the run.
+    func gap(to m: CourseMark) -> Double? {
+        let here = Gate(lat: m.lat, lon: m.lon, heading: 0)
+        var least: Double?
+        for i in fixes.indices.dropFirst() where fixes[i - 1].time >= start && fixes[i].time <= finish && fixes[i].time - fixes[i - 1].time < 0.5 {
+            let p = here.position(fixes[i - 1]), q = here.position(fixes[i])
+            let dx = q.across - p.across, dy = q.along - p.along, l2 = dx * dx + dy * dy
+            let u = l2 > 0 ? min(1, max(0, -(p.across * dx + p.along * dy) / l2)) : 0
+            let d = hypot(p.across + u * dx, p.along + u * dy)
+            least = min(least ?? d, d)
+        }
+        // Never closer than 15 m: a GPS hole, or a cone of another part of the lot.
+        return least.flatMap { $0 < 15 ? max(0, $0 - Self.halfCar) : nil }
+    }
+
     /// The run as the coach reads it (coach.js): 20 samples a second, starting
     /// exactly at the start line.
     func coachRun() -> [String: Any] {

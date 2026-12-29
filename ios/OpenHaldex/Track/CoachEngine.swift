@@ -14,7 +14,8 @@ struct CoachReport: Decodable, Equatable {
         var at: Double?
         var id: Int { n }
     }
-    struct Path: Decodable, Equatable { var x: [Double], y: [Double] }
+    /// Metres east and north of lat, lon.
+    struct Path: Decodable, Equatable { var x: [Double], y: [Double], lat: Double, lon: Double }
     var error: String?
     var time: Double?, best: Double?, isBest: Bool?, ideal: Double?, score: Int?, compared: Int?
     var warnings: [String]?, plan: [Item]?, sections: [Section]?, path: Path?

@@ -38,6 +38,8 @@ struct Course: Codable, Equatable {
     var id: String
     var start: Gate
     var finish: Gate
+    /// Set if the lines come from the course walk and not from the first run.
+    var walk: WalkedPath?
 }
 
 /// One drive from standing still to standing still that was fast enough to be a run.
@@ -60,6 +62,8 @@ struct RunDetector {
     enum State: Equatable { case waiting, running }
 
     static let stopSpeed = 1.5, launchSpeed = 6.0, runSpeed = 11.0
+    /// Faster than anyone walks over the line with the receiver in a pocket.
+    static let carSpeed = 2.2
     static let minSeconds = 15.0, maxSeconds = 240.0
 
     var course: Course?
@@ -97,7 +101,7 @@ struct RunDetector {
             } else if let first = buffer.first, f.time - first.time > Self.maxSeconds {
                 buffer.removeAll { $0.time < f.time - 30 }
             }
-            let atLine = course.flatMap { c in prev.flatMap { c.start.crossing($0, f) } } != nil
+            let atLine = f.speed > Self.carSpeed && course.flatMap { c in prev.flatMap { c.start.crossing($0, f) } } != nil
             // With a course, driving around the paddock is not a launch: only the start line is.
             if atLine || (course == nil && f.speed >= Self.launchSpeed) {
                 state = .running

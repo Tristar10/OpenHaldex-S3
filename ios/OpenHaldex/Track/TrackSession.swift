@@ -23,11 +23,16 @@ final class TrackSession: ObservableObject {
     let gps = GpsLink()
     let camera = OsmoLink()
     let clips = ClipFetcher()
+    private(set) lazy var walk = WalkSession(gps: gps) { [weak self] in self?.use($0) }
     /// The connection test is using the camera.
     var cameraLent = false
 
     private weak var engine: EngineLink?
     private var detector = RunDetector()
+    /// Looks for the first run without the walked lines, in case they are off.
+    private var scout: RunDetector?
+    /// The receiver has moved faster than on foot.
+    private var inCar = false
     private var sync = ClockSync()
     private var car: [CarChannel: SavedRun.Car] = [:]
     private var carSeen: [UInt32: Double] = [:]
@@ -42,7 +47,10 @@ final class TrackSession: ObservableObject {
 
     func attach(engine: EngineLink) {
         self.engine = engine
-        gps.onFix = { [weak self] f, at in self?.received(f, at: at) }
+        gps.onFix = { [weak self] f, at in
+            self?.walk.received(f)
+            self?.received(f, at: at)
+        }
         engine.onCarPacket = { [weak self] p, at in self?.received(p, at: at) }
         load()
     }
@@ -53,8 +61,11 @@ final class TrackSession: ObservableObject {
         guard !active else { return }
         if example { endExample() }
         clips.cancel()
+        walk.cancel()
         load()
         active = true
+        inCar = false
+        scout = course?.walk != nil && runs.isEmpty ? RunDetector() : nil
         message = nil
         detector = RunDetector(course: course)
         sync = ClockSync()
@@ -133,13 +144,22 @@ final class TrackSession: ObservableObject {
         sync.fix(gpsTime: f.time, arrival: arrival)
         rawBuffer += String(format: "G,%.3f,%.7f,%.7f,%.3f,%.2f,%.2f,%d,%d\n", f.time, f.lat, f.lon, f.speed, f.heading, f.hAcc, f.sats, f.good ? 1 : 0)
 
-        if f.good, detector.staged(f) {
+        if f.good, f.speed > 3 { inCar = true }
+        // Not for someone standing at the start with the Dragy in a pocket.
+        if f.good, inCar || carConnected, detector.staged(f) {
             // The next run comes first.
             clips.cancel()
             startCamera()
         }
         // The camera may have been busy with the last clip at the start.
         if onCourse { startCamera() }
+
+        switch scout?.push(f) {
+        case .launched: startCamera()
+        case .finished(let pass): if refit(to: pass) { return }
+        case .abandoned: if !onCourse { dropCamera() }
+        case nil: break
+        }
         switch detector.push(f) {
         case .launched:
             onCourse = true
@@ -150,17 +170,42 @@ final class TrackSession: ObservableObject {
             finished(pass)
         case .abandoned:
             onCourse = false
-            stopCamera()
-            cameraStart = nil
-            cameraStop = nil
+            dropCamera()
         case nil:
             // Staged, but then drove off somewhere else.
             if cameraByUs, detector.state == .waiting, let c = course, c.start.distance(f) > 100 {
-                stopCamera()
-                cameraStart = nil
-                cameraStop = nil
+                dropCamera()
             }
         }
+    }
+
+    /// The first run ended without a time from the walked lines. True if new lines gave it one.
+    private func refit(to pass: Pass) -> Bool {
+        scout = RunDetector()
+        guard runs.isEmpty, let c = course else { return false }
+        switch CourseWalk.refit(c, to: pass) {
+        case .good(let new):
+            course = new
+            saveCourse()
+            detector = RunDetector(course: new)
+            onCourse = false
+            stopCamera()
+            finished(pass)
+            message = "The lines from your walk didn't fit this run, so the run set them. Check them under Course."
+            return true
+        case .unfinished:
+            message = "This run didn't reach the finish you walked, so it has no time."
+        case nil: break
+        }
+        if !onCourse { dropCamera() }
+        return false
+    }
+
+    /// Stops filming something that wasn't a run.
+    private func dropCamera() {
+        stopCamera()
+        cameraStart = nil
+        cameraStop = nil
     }
 
     private func startCamera() {
@@ -245,6 +290,7 @@ final class TrackSession: ObservableObject {
         let run = SavedRun(id: "r\(Int(cut.start * 1000))", day: Self.day(), courseId: c.id, fixes: pass.fixes, car: slice,
                            start: cut.start, finish: cut.finish, gpsName: gps.name, cameraStart: cameraStart, cameraStop: cameraStop)
         runs.append(run)
+        scout = nil
         save(run)
         message = nil
         selected = run.id
@@ -282,6 +328,20 @@ final class TrackSession: ObservableObject {
         refreshReport()
     }
 
+    /// The course from the walk: its lines time the first run already.
+    private func use(_ c: Course) {
+        guard runs.isEmpty else { return }
+        course = c
+        detector.course = c
+        message = nil
+        saveCourse()
+    }
+    func setNote(_ m: CourseMark, _ text: String) {
+        guard let i = course?.walk?.marks.firstIndex(where: { $0.id == m.id }) else { return }
+        course?.walk?.marks[i].note = text
+        saveCourse()
+    }
+
     /// The next run sets new lines. Runs already saved stay on the phone.
     func newCourse() {
         if example { endExample(); return }
@@ -295,8 +355,7 @@ final class TrackSession: ObservableObject {
 
     /// Moves the start or finish line along the course and times every run again.
     func moveLine(start: Bool, by metres: Double) {
-        guard var c = course, let first = runs.first else { return }
-        let path = Pass(fixes: first.fixes)
+        guard var c = course, let path = runs.first.map({ Pass(fixes: $0.fixes) }) ?? c.walk?.pass else { return }
         if start { c.start = CourseBuilder.moved(c.start, along: path, metres: metres) }
         else { c.finish = CourseBuilder.moved(c.finish, along: path, metres: metres) }
         let cuts = runs.map { CourseBuilder.cut(Pass(fixes: $0.fixes), c) }
