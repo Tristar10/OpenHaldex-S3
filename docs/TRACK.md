@@ -60,7 +60,7 @@ Nothing to press between runs. Add cones by hand.
 
 Track, **Test the Dragy and the Osmo** (when no session is running) tries each device by itself,
 standing still. The Osmo test records one short clip, downloads it, plays it, checks whether the phone
-is online on the camera's Wi-Fi, and sends the camera to sleep and wakes it. Leaving the page deletes the
+is online on the camera's Wi-Fi. Leaving the page deletes the
 clip from the phone, never from the camera. The log it can share has every message from the devices, but no positions and no Wi-Fi password.
 
 ## Data
@@ -102,10 +102,9 @@ clip from the phone, never from the camera. The log it can share has every messa
 - DJI's sleep command works on a real Action 6: the phone was off its Wi-Fi 12 s later. Waking didn't: the app
   had closed Bluetooth, and a sleeping Action 6 didn't take a new connection for 40 s. DJI's remotes wake it
   with a broadcast that iOS can't send ("WKP" and the camera's address); an ESP32 can. DJI also says the
-  connection stays up during sleep. It did, but the power command and a button press over it got no answer.
-  The camera may have woken by itself a minute later, so the test page now listens for 4 minutes after each
-  try. Sessions leave the camera awake: they don't use sleep.
-- That is fine for the phone: on the camera's Wi-Fi, every app was online over mobile data (checked right
+  connection stays up during sleep. It did, but the power command and a button press over it got no answer
+  either. So the app never uses sleep. The code of these tries is in commit 76286bb.
+- The camera can stay awake between runs: on the camera's Wi-Fi, every app was online over mobile data (checked right
   after a download on iOS, with Apple's own test page).
 - The camera's own storage is asked first, or the card if the last clip was on it. The other one is only
   asked when a clip is missing, because a camera without a card takes 9 s to answer.
@@ -152,5 +151,5 @@ After adding files: `cd ios && xcodegen generate`.
 - Real Osmo Action 6 and iPhone 15 Pro Max: recording, stopping, the small copy and the full file work
   (41 MB in under 1 s, 15 s from stop to the full file), and
   sleep works. Nothing to tap once the phone had been accepted and had joined the Wi-Fi before.
-- Not solved: waking the camera from the phone.
+- An iPhone can't wake a sleeping Action 6.
 - Not tried yet: a real Dragy, TT-Engine's fast feed in this app, a real event.

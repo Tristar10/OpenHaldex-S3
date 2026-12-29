@@ -2,9 +2,9 @@ import CoreBluetooth
 import Foundation
 
 /// Bluetooth remote for a DJI Osmo Action 4, 5 Pro or 6, using DJI's own remote
-/// protocol (DJIRemote). Starts and stops recording and puts the camera to sleep; it
-/// never touches settings or files. An iPhone can't send the special wake-up broadcast
-/// DJI's remotes use, so `wake` tries other ways.
+/// protocol (DJIRemote). Starts and stops recording, in video mode; it never
+/// touches other settings or files. It doesn't use DJI's sleep command, because an iPhone
+/// can't wake the camera again (docs/TRACK.md).
 @MainActor
 final class OsmoLink: NSObject, ObservableObject {
     enum LinkState: Equatable {
@@ -38,7 +38,6 @@ final class OsmoLink: NSObject, ObservableObject {
     private var lastStatus = Date.distantPast
     /// The record command waiting for the camera's answer.
     private var pending: (seq: UInt16, on: Bool, sent: Date, tries: Int)?
-    private var sleepAnswer: (seq: UInt16, ok: Bool?)?
     nonisolated static let savedKey = "osmoPeripheral"
 
     /// Who this remote is. The camera remembers it, so it must stay the same.
@@ -84,78 +83,6 @@ final class OsmoLink: NSObject, ObservableObject {
         pending = (nextSeq(), on, Date(), 1)
         LinkLog.shared.add("remote", on ? "-> record" : "-> stop")
         send(DJIRemote.record(on, seq: pending!.seq))
-    }
-
-    // MARK: Sleep
-
-    /// Puts the camera to sleep and keeps the Bluetooth connection, which DJI says stays up:
-    /// an Action 6 can't be reached again once it is gone. False when it didn't agree.
-    func sleep() async -> Bool {
-        guard state == .ready, !recording else { return false }
-        let n = nextSeq()
-        sleepAnswer = (n, nil)
-        defer { sleepAnswer = nil }
-        LinkLog.shared.add("remote", "-> sleep")
-        send(DJIRemote.power(asleep: true, seq: n))
-        // Nothing else may be sent once it sleeps (DJI), so the remote stops with it.
-        loop?.cancel()
-        guard await Self.wait(4, for: { sleepAnswer?.ok != nil || state != .ready }), sleepAnswer?.ok == true else {
-            stop()
-            return false
-        }
-        return true
-    }
-
-    /// What to send to a sleeping camera over the connection it kept.
-    enum Waking: String { case power = "power command", button = "button press" }
-
-    /// Tries to wake the camera and says how long it took. Nothing answered within a minute on a real
-    /// Action 6, but it may have woken later, after the app had let go of it. So this lets go too and
-    /// listens for up to 4 minutes. Leaves the remote running when the camera is awake.
-    func wake(_ ways: [Waking]) async -> Int? {
-        let began = Date()
-        func awake(_ how: String) -> Int {
-            let s = Int(-began.timeIntervalSinceNow.rounded())
-            LinkLog.shared.add("remote", "awake after \(s) s, \(how)")
-            return s
-        }
-        for way in ways {
-            guard state == .ready else { LinkLog.shared.add("remote", "no \(way.rawValue): not connected"); continue }
-            LinkLog.shared.add("remote", "-> \(way.rawValue)")
-            let since = Date()
-            send(way == .power ? DJIRemote.power(asleep: false, seq: nextSeq()) : DJIRemote.pressQS(seq: nextSeq()))
-            // A sleeping camera sends nothing, so any status means that it is awake.
-            keepAsking()
-            if await Self.wait(12, for: { state == .ready && lastStatus > since && status?.asleep != true }) { return awake("still connected") }
-        }
-        stop()
-        let end = Date().addingTimeInterval(240)
-        while Date() < end, !Task.isCancelled {
-            LinkLog.shared.add("remote", "listening for the camera")
-            let since = Date()
-            listening = true
-            central?.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
-            let heard = await Self.wait(end.timeIntervalSinceNow, for: { heardAt > since })
-            listening = false
-            central?.stopScan()
-            guard heard else { break }
-            start()
-            if await Self.wait(15, for: { state == .ready && lastStatus > since && status?.asleep != true }) { return awake("after letting go") }
-            stop()
-        }
-        LinkLog.shared.add("remote", "didn't wake")
-        return nil
-    }
-    private var listening = false
-    private var heardAt = Date.distantPast
-
-    private static func wait(_ seconds: Double, for done: () -> Bool) async -> Bool {
-        let end = Date().addingTimeInterval(seconds)
-        while !done() {
-            if Date() > end { return false }
-            do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return false }
-        }
-        return true
     }
 
     private func clear() {
@@ -240,8 +167,6 @@ final class OsmoLink: NSObject, ObservableObject {
             state = .ready
             if let p = peripheral { UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.savedKey) }
             send(DJIRemote.subscribe(seq: nextSeq()))
-        } else if f.set == 0x00, f.id == 0x1A, f.isResponse, let a = sleepAnswer, f.seq == a.seq {
-            sleepAnswer = (a.seq, f.payload.first == 0)
         } else if f.set == 0x1D, f.id == 0x03, f.isResponse, let p = pending, f.seq == p.seq {
             pending = nil
             if f.payload.first == 0 {
@@ -283,12 +208,6 @@ extension OsmoLink: CBCentralManagerDelegate {
                                     advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let maker = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data ?? Data()
         MainActor.assumeIsolated {
-            if self.listening {
-                guard p.identifier.uuidString == UserDefaults.standard.string(forKey: Self.savedKey) else { return }
-                self.heardAt = Date()
-                LinkLog.shared.message("heard", set: 0, id: 0, [UInt8](maker))
-                return
-            }
             guard DJIRemote.isCamera(manufacturer: [UInt8](maker)) || (p.name ?? "").hasPrefix("OsmoAction") else { return }
             guard self.wanted, self.peripheral == nil else { return }
             self.adopt(p)

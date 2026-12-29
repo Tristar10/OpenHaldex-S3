@@ -12,8 +12,6 @@ final class ConnectionTest: ObservableObject {
     @Published private(set) var record = Step.waiting
     @Published private(set) var download = Step.waiting
     @Published private(set) var online = Step.waiting
-    @Published private(set) var asleep = Step.waiting
-    @Published private(set) var awake = Step.waiting
     @Published private(set) var clip: URL?
 
     private let session: TrackSession
@@ -40,16 +38,13 @@ final class ConnectionTest: ObservableObject {
         if testingGPS { gps.start() } else if !session.active { gps.stop() }
     }
 
-    /// `onlySleep` leaves out the clip.
-    func startCamera(onlySleep: Bool = false) {
+    func startCamera() {
         guard !testingCamera, !clips.busy, !session.active else { return }
         testingCamera = true
         connect = .running("Searching. Is the Osmo on?")
         record = .waiting
         download = .waiting
         online = .waiting
-        asleep = .waiting
-        awake = .waiting
         left = false
         clip = nil
         Self.deleteClip()
@@ -58,7 +53,7 @@ final class ConnectionTest: ObservableObject {
         let before = Self.latest
         task = Task { [weak self] in
             await before?.value
-            await self?.cameraSteps(onlySleep)
+            await self?.cameraSteps()
         }
         Self.latest = task
     }
@@ -84,9 +79,9 @@ final class ConnectionTest: ObservableObject {
         task?.cancel()
     }
 
-    private func cameraSteps(_ onlySleep: Bool) async {
+    private func cameraSteps() async {
         session.cameraLent = true
-        await runSteps(onlySleep)
+        await runSteps()
         if mayRecord { await endRecording() }
         session.cameraLent = false
         // A session started meanwhile keeps the remote.
@@ -96,9 +91,7 @@ final class ConnectionTest: ObservableObject {
         record = ended(record)
         download = ended(download)
         online = ended(online)
-        asleep = ended(asleep)
-        awake = ended(awake)
-        LinkLog.shared.add("test", "connect \(connect), record \(record), download \(download), sleep \(asleep), wake \(awake)")
+        LinkLog.shared.add("test", "connect \(connect), record \(record), download \(download), online \(online)")
         LinkLog.shared.add("test", "Osmo test ended")
         UIApplication.shared.isIdleTimerDisabled = session.active
         testingCamera = false
@@ -129,7 +122,7 @@ final class ConnectionTest: ObservableObject {
         return !Task.isCancelled
     }
 
-    private func runSteps(_ onlySleep: Bool) async {
+    private func runSteps() async {
         camera.start()
         let connected = await wait(60) {
             if camera.state == .approve, connect != .running("Accept the phone on the camera's screen.") {
@@ -145,7 +138,6 @@ final class ConnectionTest: ObservableObject {
             return
         }
         connect = .ok(camera.name)
-        guard !onlySleep else { await sleepAndWake(); return }
 
         record = .running("Starting")
         mayRecord = true
@@ -195,56 +187,6 @@ final class ConnectionTest: ObservableObject {
             online = net.phone ? .ok("Every app is online over mobile data")
                 : net.app ? .failed("Only this app can use mobile data. Other apps have no internet.") : .failed("No internet while the phone is on this Wi-Fi.")
         } else { online = .ok("The phone wasn't on the Osmo's Wi-Fi any more") }
-        await sleepAndWake()
-    }
-
-    /// Sleep should end the camera's Wi-Fi, so that the phone gets its internet back.
-    private func sleepAndWake() async {
-        asleep = .running("Connecting the remote again")
-        camera.start()
-        guard await wait(20, for: { camera.state == .ready }) else {
-            if !Task.isCancelled { asleep = .failed("The remote didn't connect again.") }
-            return
-        }
-        asleep = .running("Sending the camera to sleep")
-        let wifi = ClipFetcher.onCameraWiFi(), sent = Date()
-        guard await camera.sleep() else {
-            if !Task.isCancelled { asleep = .failed("The camera didn't agree to sleep.") }
-            return
-        }
-        if wifi {
-            asleep = .running("Asleep. Waiting for its Wi-Fi to go off")
-            let off = await wait(40, for: { !ClipFetcher.onCameraWiFi() })
-            guard !Task.isCancelled else { return }
-            let s = Int(-sent.timeIntervalSinceNow)
-            LinkLog.shared.add("test", off ? "phone off the camera's Wi-Fi \(s) s after sleep" : "phone still on the camera's Wi-Fi after sleep")
-            asleep = off ? .ok("Asleep, and its Wi-Fi was off after \(s) s") : .failed("Asleep, but the phone is still on its Wi-Fi after 40 s.")
-        } else { asleep = .ok("Asleep. The phone wasn't on its Wi-Fi any more") }
-        // Both ways first. If that works, each alone, and nothing at all, to see what did it.
-        let rounds: [(name: String, ways: [OsmoLink.Waking])] = [("both commands", [.power, .button]), ("the power command", [.power]),
-                                                                 ("a button press", [.button]), ("no command", [])]
-        var woke: [String] = []
-        for (i, r) in rounds.enumerated() {
-            if i > 0 {
-                awake = .running("\(woke.joined(separator: ". ")). Asleep again for try \(i + 1) of \(rounds.count)")
-                LinkLog.shared.add("test", "try \(i + 1): \(r.name)")
-                guard await camera.sleep() else { break }
-            } else { awake = .running("Waking it in 15 seconds. Don't touch it. This can take 5 minutes") }
-            _ = await wait(15) { false }
-            guard !Task.isCancelled else { return }
-            awake = .running((woke + ["Try \(i + 1) of \(rounds.count): \(r.name). Don't touch the camera"]).joined(separator: ". "))
-            guard let s = await camera.wake(r.ways) else {
-                if Task.isCancelled { return }
-                awake = woke.isEmpty ? .failed("It didn't wake within 4 minutes. Switch it on by its button.")
-                    : .ok("\(woke.joined(separator: ". ")). Not with \(r.name)")
-                return
-            }
-            woke.append("Woke \(s) s after \(r.name)")
-            // Awake for a moment, so that the next sleep is a real one.
-            _ = await wait(5) { false }
-            guard !Task.isCancelled else { return }
-        }
-        awake = .ok(woke.joined(separator: ". "))
     }
 }
 
@@ -280,23 +222,18 @@ struct ConnectionTestView: View {
 
             Section {
                 Button(test.testingCamera ? "Stop" : "Test the Osmo") { test.testingCamera ? test.stopCamera() : test.startCamera() }.font(.headline).disabled(session.active)
-                if !test.testingCamera { Button("Test only sleep and wake") { test.startCamera(onlySleep: true) }.disabled(session.active) }
                 if test.testingCamera || test.connect != .waiting {
                     row("Connected", test.connect)
                     row("Records", test.record)
                     row("Sends the clip", test.download)
                     if test.online != .waiting { row("Internet on the Osmo's Wi-Fi", test.online) }
-                    if test.asleep != .waiting {
-                        row("Sleeps", test.asleep)
-                        row("Wakes up", test.awake)
-                    }
                     ClipProgress(clips: clips)
                     if let player { VideoPlayer(player: player).aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10)) }
                     if let clip = test.clip { ShareLink("Share or save the clip", item: clip) }
                 }
             } header: {
                 SectionTitle("Osmo").textCase(nil)
-            } footer: { Text("Switch the camera on. It records one short clip, which stays on the card, then sleeps and wakes up. The copy on the phone is deleted when you leave this page.") }
+            } footer: { Text("Switch the camera on. It records one short clip, which stays on it. The copy on the phone is deleted when you leave this page.") }
 
             Section {
                 if let log { ShareLink("Share the test log", item: log) }
