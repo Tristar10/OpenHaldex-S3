@@ -158,14 +158,14 @@ struct TrackView: View {
     }
 
     private var walkSection: some View {
-        ThemedSection("Course walk") {
+        ThemedSection("Recorded course") {
             if let w = session.course?.walk {
                 WalkMap(path: w).frame(height: 220)
                 ValueRow("Length", WalkMap.feet(w.length))
                 if !w.marks.isEmpty { ValueRow("Cones", "\(w.marks.count)") }
             }
             if !session.active {
-                NavigationLink(session.course?.walk == nil ? "Walk the course" : "Notes, or walk again") { WalkView(session: session, walk: session.walk) }
+                NavigationLink(session.course?.walk == nil ? "Record course" : "Notes, or record again") { WalkView(session: session, walk: session.walk) }
             }
         }
     }

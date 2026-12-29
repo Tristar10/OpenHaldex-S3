@@ -9,6 +9,8 @@ struct CourseMark: Codable, Equatable, Identifiable {
     var at: Double
     /// How well the receiver knew its position at the cone, in metres.
     var hAcc: Double?
+    /// How far the position wandered in the second before the tap, in metres.
+    var drift: Double?
     /// The side of the car the cone was on in the runs, once they show it.
     var side: ConeSide?
     var id: Double { at }
@@ -32,6 +34,35 @@ struct WalkedPath: Codable, Equatable {
 
     var length: Double { zip(lat.indices.dropFirst(), lat.indices).reduce(0) { $0 + CourseWalk.metres(lat[$1.1], lon[$1.1], lat[$1.0], lon[$1.0]).far } }
 
+    /// The straight distance from one cone to the next, instead of counting steps.
+    struct Spacing: Equatable {
+        var metres: Double
+        /// In a row of cones: how much shorter (negative) or longer than the spacing before.
+        var change: Double?
+    }
+    /// About one step. Two cones recorded shortly after each other share most of the GPS
+    /// error, so a smaller change is noise.
+    static let spacingChange = 0.9
+    /// For each cone the spacing from the one before; nil for the first.
+    var spacings: [Spacing?] {
+        var out: [Spacing?] = [], heading = 0.0, reference: Double?
+        for i in marks.indices {
+            guard i > 0 else { out.append(nil); continue }
+            let d = CourseWalk.metres(marks[i - 1].lat, marks[i - 1].lon, marks[i].lat, marks[i].lon)
+            var s = Spacing(metres: d.far)
+            let row = i > 1 && abs((d.heading - heading).remainder(dividingBy: 360)) < 25
+            if row, let r = reference, (6...40).contains(d.far), (0.5...2).contains(d.far / r) {
+                // Against the last spacing that counted, so a slow squeeze shows up too.
+                if abs(d.far - r) >= Self.spacingChange { s.change = d.far - r; reference = d.far }
+            } else {
+                reference = (6...40).contains(d.far) ? d.far : nil
+            }
+            heading = d.heading
+            out.append(s)
+        }
+        return out
+    }
+
     /// As if driven, to move the lines along it.
     var pass: Pass {
         Pass(fixes: lat.indices.map { i in
@@ -42,14 +73,29 @@ struct WalkedPath: Codable, Equatable {
     }
 }
 
-/// Turns a walk with the GPS receiver in hand into a course. At the start, at each
-/// key cone and at the finish the person taps and holds the receiver still for a
-/// moment; the mean of those seconds is steadier than one fix.
+/// Turns a walk with the GPS receiver in hand into a course: a tap at the start, at
+/// each cone and at the finish records the position right then.
 struct CourseWalk {
     private(set) var fixes: [GPSFix] = []
     private(set) var start: GPSFix?
     private var startCount = 0
-    private(set) var marks: [(count: Int, spot: GPSFix, note: String)] = []
+    private(set) var marks: [(count: Int, spot: GPSFix, drift: Double?, note: String)] = []
+
+    /// How far the position wandered in the last second: the largest distance between
+    /// any two fixes, in metres. nil until there is a second without a hole.
+    var drift: Double? {
+        guard let last = fixes.last else { return nil }
+        var near: [(east: Double, north: Double)] = [], out = 0.0
+        let north = 6371000 * Double.pi / 180, east = north * cos(last.lat * .pi / 180)
+        for i in fixes.indices.reversed() {
+            if i < fixes.count - 1, fixes[i + 1].time - fixes[i].time > 0.5 { return nil }
+            let p = (east: (fixes[i].lon - last.lon) * east, north: (fixes[i].lat - last.lat) * north)
+            for q in near { out = max(out, hypot(p.east - q.east, p.north - q.north)) }
+            near.append(p)
+            if last.time - fixes[i].time >= 0.99 { return out }
+        }
+        return nil
+    }
 
     static func metres(_ lat0: Double, _ lon0: Double, _ lat1: Double, _ lon1: Double) -> (far: Double, heading: Double) {
         let r = 6371000 * Double.pi / 180, north = (lat1 - lat0) * r, east = (lon1 - lon0) * cos(lat0 * .pi / 180) * r
@@ -62,37 +108,26 @@ struct CourseWalk {
         fixes.append(f)
     }
 
-    /// Where the receiver was held since fix number `from`.
-    private func spot(from: Int) -> GPSFix? {
-        guard from < fixes.count else { return nil }
-        let held = fixes[from...], n = Double(held.count)
-        var f = held.last!
-        f.lat = held.map(\.lat).reduce(0, +) / n
-        f.lon = held.map(\.lon).reduce(0, +) / n
-        f.hAcc = held.map(\.hAcc).max()!
-        return f
-    }
-
-    mutating func setStart(heldFrom i: Int) -> Bool {
-        guard let s = spot(from: i) else { return false }
+    mutating func setStart() -> Bool {
+        guard let s = fixes.last else { return false }
         start = s
         startCount = fixes.count
         marks = []
         return true
     }
-    mutating func addMark(heldFrom i: Int) -> Bool {
-        guard start != nil, let s = spot(from: i) else { return false }
-        marks.append((fixes.count, s, ""))
+    mutating func addMark() -> Bool {
+        guard start != nil, let s = fixes.last else { return false }
+        marks.append((fixes.count, s, drift, ""))
         return true
     }
     mutating func note(_ i: Int, _ text: String) { if marks.indices.contains(i) { marks[i].note = text } }
     mutating func removeMark(_ i: Int) { if marks.indices.contains(i) { marks.remove(at: i) } }
 
-    /// The path up to now, or to the finish if it was held there. Averaged over 2 s,
+    /// The path up to now. Averaged over 2 s,
     /// one point per metre, so standing around to look at a cone makes no knot.
-    func path(finishHeldFrom end: Int? = nil) -> WalkedPath? {
-        guard let start, fixes.count > startCount, let to = spot(from: end ?? fixes.count - 1) else { return nil }
-        let walked = Array(fixes[startCount..<max(startCount + 1, end ?? fixes.count)])
+    func path() -> WalkedPath? {
+        guard let start, fixes.count > startCount, let to = fixes.last else { return nil }
+        let walked = Array(fixes[startCount...])
         var lat = [start.lat], lon = [start.lon], fixAt = [startCount], lo = 0, hi = 0
         var sumLat = 0.0, sumLon = 0.0
         for i in walked.indices {
@@ -112,7 +147,7 @@ struct CourseWalk {
             var at = along[fixAt.lastIndex { $0 <= m.count } ?? 0]
             // Two cones from one spot still are two cones.
             while out.marks.contains(where: { $0.at == at }) { at += 0.01 }
-            out.marks.append(CourseMark(lat: m.spot.lat, lon: m.spot.lon, note: m.note, at: at, hAcc: m.spot.hAcc))
+            out.marks.append(CourseMark(lat: m.spot.lat, lon: m.spot.lon, note: m.note, at: at, hAcc: m.spot.hAcc, drift: m.drift))
         }
         return out
     }

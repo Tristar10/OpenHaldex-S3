@@ -240,21 +240,19 @@ final class WalkTests: XCTestCase {
                 t += 0.04
             }
         }
-        func hold(_ f: GPSFix) -> Int { let i = w.fixes.count; add(f, 50); return i }
         add(drive[0], 200)
-        let begin = hold(drive[0])
-        guard w.setStart(heldFrom: begin) else { return nil }
+        guard w.setStart() else { return nil }
         var left = 0.0
         for i in drive.indices.dropFirst() {
             left += CourseWalk.metres(drive[i - 1].lat, drive[i - 1].lon, drive[i].lat, drive[i].lon).far
             while left > 0.056 { add(drive[i], 1); left -= 0.056 }
             if cones.contains(i) {
-                let from = hold(drive[i])
-                guard w.addMark(heldFrom: from) else { return nil }
+                add(drive[i], 50)
+                guard w.addMark() else { return nil }
             }
         }
-        let end = hold(drive.last!)
-        return w.path(finishHeldFrom: end).map { ($0, w) }
+        add(drive.last!, 50)
+        return w.path().map { ($0, w) }
     }
     func between(_ f: [GPSFix], _ a: Double, _ b: Double) -> [GPSFix] { f.filter { $0.time >= a && $0.time <= b } }
 
@@ -290,6 +288,57 @@ final class WalkTests: XCTestCase {
         XCTAssertNil(run.offset(to: CourseMark(lat: 30, lon: -95, at: 0)))
     }
 
+    func testDriftAndRecordingOnTheTap() throws {
+        let deg = 6371000 * Double.pi / 180
+        var w = CourseWalk(), t = 1_800_000_000.0
+        func add(_ seconds: Double, good: Bool = true, _ north: (Double) -> Double) {
+            for i in 0..<Int((seconds * 25).rounded()) {
+                w.push(GPSFix(time: t, lat: 30 + north(Double(i) / 25) / deg, lon: -95, speed: 0, heading: 0, hAcc: 0.7, sats: 20, good: good))
+                t += 0.04
+            }
+        }
+        XCTAssertNil(w.drift)
+        XCTAssertFalse(w.addMark())
+        add(5) { $0 * 1.4 }
+        XCTAssertEqual(w.drift!, 1.4, accuracy: 0.05)
+        XCTAssertTrue(w.setStart())
+        add(1.1) { 7 + 0.02 * sin($0 * 12) }
+        XCTAssertEqual(w.drift!, 0.04, accuracy: 0.002)
+        XCTAssertTrue(w.addMark())
+        XCTAssertEqual((w.marks[0].spot.lat - 30) * deg, 7, accuracy: 0.03)
+        XCTAssertEqual(try XCTUnwrap(w.marks[0].drift), 0.04, accuracy: 0.002)
+        // Right after a hole the drift isn't known yet, but the tap still records.
+        add(1, good: false) { _ in 9 }
+        add(0.5) { _ in 9 }
+        XCTAssertNil(w.drift)
+        XCTAssertTrue(w.addMark())
+        XCTAssertEqual((w.marks[1].spot.lat - 30) * deg, 9, accuracy: 0.001)
+        add(0.6) { _ in 9 }
+        XCTAssertEqual(w.drift!, 0, accuracy: 0.001)
+    }
+
+    func testSpacingShowsASlalomGettingTighter() {
+        let deg = 6371000 * Double.pi / 180
+        func spacings(_ at: [(Double, Double)]) -> [WalkedPath.Spacing?] {
+            WalkedPath(lat: [], lon: [], marks: at.enumerated().map {
+                CourseMark(lat: 30 + $1.1 / deg, lon: -95 + $1.0 / (deg * cos(30 * .pi / 180)), at: Double($0))
+            }, accuracy: 1).spacings
+        }
+        // 20 m apart, then 18, then slowly closer, then a corner and a far cone.
+        let s = spacings([(0, 0), (0.2, 20), (-0.2, 40.3), (0, 58.3), (0, 75.7), (0, 92.6), (15, 92.6), (15, 192.6)])
+        XCTAssertNil(s[0])
+        XCTAssertEqual(s[1]!.metres, 20, accuracy: 0.05)
+        XCTAssertNil(s[1]!.change)
+        XCTAssertNil(s[2]!.change)
+        XCTAssertEqual(s[3]!.change!, -2, accuracy: 0.05)
+        XCTAssertNil(s[4]!.change)
+        XCTAssertEqual(s[5]!.change!, -1.1, accuracy: 0.05)
+        XCTAssertNil(s[6]!.change)
+        XCTAssertNil(s[7]!.change)
+        XCTAssertEqual(spacings([(0, 0), (0, 15), (0, 33)])[2]!.change!, 3, accuracy: 0.05)
+        XCTAssertEqual(spacings([]), [])
+    }
+
     /// A slalom due north: cones every 20 m, passed by turns on the left and the right.
     func testSlalomSidesAndWhereARunWasWide() throws {
         let deg = 6371000 * Double.pi / 180
@@ -323,12 +372,12 @@ final class WalkTests: XCTestCase {
 
     func testTooShortOrWithoutPosition() throws {
         var w = CourseWalk()
-        XCTAssertFalse(w.setStart(heldFrom: 0))
+        XCTAssertFalse(w.setStart())
         XCTAssertNil(w.path())
         let short = between(SampleDrive.fixes(from: 1000), 1005, 1007)
         XCTAssertNil(CourseWalk.course(try XCTUnwrap(Self.walk(short, from: 100)).path, id: "w"))
         w.push(short[0])
-        XCTAssertTrue(w.setStart(heldFrom: 0))
+        XCTAssertTrue(w.setStart())
         XCTAssertNil(w.path())
     }
 

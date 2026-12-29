@@ -4,8 +4,8 @@ Replaces RaceChrono at an event. Status is at the end.
 
 ## At an event
 
-0. On the course walk, take the Dragy: Track, **Walk the course**. Tap at the start, tap at the
-   finish, and tap while holding the Dragy over each standing cone with a pointer and each slalom cone.
+0. On the course walk, take the Dragy: Track, **Record course**. Tap at the start, tap at the
+   finish, and tap **Record cone** with the Dragy on each standing cone with a pointer and each slalom cone.
 1. Dragy, TT-Engine and the Osmo on. Open Track, tap **Start session**. The first time,
    accept the phone on the camera's screen.
 2. Drive. The lines from the walk start and end each run. Without a walk, the first run sets them.
@@ -18,17 +18,22 @@ Replaces RaceChrono at an event. Status is at the end.
 
 Nothing to press between runs. Add cones by hand.
 
-## Course walk
+## Course record mode
 
-- Each tap takes the mean position of the next 2 s (1 s at a cone), so hold the Dragy still until
-  the phone buzzes.
+- Each tap records the Dragy's position at that moment. Without a position from the last second it
+  records nothing and says so.
+- **Drift** shows how far the position wandered in the last second: green up to 5 cm. It is saved
+  with each cone, next to the accuracy the Dragy reports. Little drift isn't the same as accurate:
+  the whole position can still be off by a few feet.
+- Each cone shows the distance from the one before. In a row of cones like a slalom, it says when
+  the spacing gets 3 ft or more tighter or wider. Smaller changes are taken as GPS noise; 3 ft is
+  a guess until there is data from a real Dragy.
 - The lines stand where you tapped, across the first and last 10 m of the path.
 - If the first run doesn't cross both lines, it sets new ones like without a walk, unless the car
   never came near the finish. The app says so.
 - Distance to a cone is measured from the side of the car: the Dragy sits in the middle, and a TT
   is 1.83 m wide. GPS drifts by up to a few feet between the walk and the runs, so runs
   compare well with each other and less well with a tape measure.
-
 - The side a cone is passed on comes from the runs, once it is clearer than the GPS error. It isn't
   known from the walk, because the Dragy is held over the cone.
 - After a run, the page lists up to three cones where it was more than 2 ft wider than the best run.
