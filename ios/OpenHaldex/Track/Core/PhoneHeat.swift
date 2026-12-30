@@ -6,7 +6,9 @@ enum PhoneHeat: Int, Comparable {
     static func < (a: PhoneHeat, b: PhoneHeat) -> Bool { a.rawValue < b.rawValue }
 
     /// Seconds without a touch until the page goes dark during a session.
-    var darkAfter: Double { self == .cool ? 90 : self == .warm ? 45 : 15 }
+    var darkAfter: Double { self == .cool ? 90 : self == .warm ? 60 : 30 }
+    /// Time to read the advice after a run, however hot it is.
+    static let readAfterRun = 90.0
     /// The camera's full files are several hundred MB and can wait. The small copy is what the coach needs.
     var getsFullVideos: Bool { self < .hot }
     var getsVideos: Bool { self < .critical }

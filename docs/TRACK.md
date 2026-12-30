@@ -22,10 +22,11 @@ Nothing to press between runs. Add cones by hand.
 
 ## Heat
 
-- During a session the page goes black after 90 s without a touch (45 s warm, 15 s hot), over every tab. A touch, a
+- During a session the page goes black after 90 s without a touch (60 s warm, 30 s hot), over every tab, but not in the
+  first 90 s after a run or while a clip plays. A touch, a
   finished run or pulling up to staging brings it back. Cues still show. **Dark screen when not touched** turns it off.
 - When iOS reports the phone as hot (`serious`), the camera's full files wait until it is cooler and the car stands in
-  grid; the small copies still come. At `critical` no video is fetched by itself. Recording always goes on.
+  grid; the small copies still come. The camera may sleep meanwhile. At `critical` no video is fetched by itself. Recording always goes on.
 - Both show a warning, with the charger named if it is plugged in.
 - Not measured yet: how much cooler the phone stays.
 

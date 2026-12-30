@@ -62,6 +62,13 @@ struct RunVideo: View {
             await seek(player, start - 1)
         }
         .onDisappear { player?.pause(); second?.pause() }
+        // Watching is looking at the phone: the page stays on.
+        .task {
+            while !Task.isCancelled {
+                if player?.rate ?? 0 > 0 { session.touched() }
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
     }
 
     @ViewBuilder private var options: some View {

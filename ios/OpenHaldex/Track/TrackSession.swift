@@ -33,6 +33,7 @@ final class TrackSession: ObservableObject {
     @Published private(set) var heat = PhoneHeat.cool
     @Published private(set) var charging = false
     private var lastTouch = Date()
+    private var readUntil = Date.distantPast
     private var touches: TouchWatch?
     /// Let the camera sleep between runs, once the test page has shown that it can be woken.
     @AppStorage("trackCameraSleep") var cameraSleeps = true
@@ -180,7 +181,7 @@ final class TrackSession: ObservableObject {
         let power = [.charging, .full].contains(UIDevice.current.batteryState)
         if charging != power { charging = power }
         if filming, !onCourse { touched() }
-        let idle = darkens && Date().timeIntervalSince(lastTouch) > heat.darkAfter
+        let idle = darkens && Date().timeIntervalSince(lastTouch) > heat.darkAfter && Date() > readUntil
         if dark != idle { dark = idle }
         // The full files that had to wait, newest first, while the car stands in grid.
         guard fullQuality, heat < .hot, let id = waitingFull.last, camera.state == .ready, !filming, canGetClips,
@@ -240,7 +241,9 @@ final class TrackSession: ObservableObject {
         boardLeft = false
         if message == Self.stillAsleep || message == Self.needsBoard { message = nil }
         guard cameraSleeps, reachable, camera.state == .ready, !camera.recording, !cameraByUs, !filming, !onCourse, !clips.busy,
-              let run = runs.last, run.id != restedAfter, run.clip != nil, !fullQuality || fullVideo(run) != nil,
+              let run = runs.last, run.id != restedAfter, run.clip != nil,
+              // On a hot phone the full file waits, also for the camera to be awake again.
+              !fullQuality || fullVideo(run) != nil || waitingFull.contains(run.id) && !heat.getsFullVideos,
               let f = newest, let s = standing, f.time - s > 20, now - f.time < 3 else { return }
         restedAfter = run.id
         cameraRest = Task { [weak self] in
@@ -536,6 +539,7 @@ final class TrackSession: ObservableObject {
         cuesGiven = []
         runs.append(run)
         touched()
+        readUntil = Date().addingTimeInterval(PhoneHeat.readAfterRun)
         scout = nil
         save(run)
         saveSides()
