@@ -134,9 +134,12 @@ clip from the phone, never from the camera. The log it can share has every messa
   iPhone alone couldn't wake it. The camera listens for a broadcast ("WKP" and its own address) from a fixed
   Bluetooth address, and iOS can send neither. The same was found on an Action 5 Pro, where an ESP32 did wake it
   (github.com/retweakeverything/osmo-action-remote, docs/PROTOCOL.md; camera firmware 01.04.08.10 or later).
-  So the app asks TT-Engine (firmware 0.1.38, `src/osmo_wake.cpp`) to send it.
-- **Test sleep and wake** on the test page tries the iPhone's last idea (the wake message for an Osmo Nano) and
-  then the board. Only once one of them has worked does a session let the camera sleep: 20 s after the car
+  So the app asks TT-Engine (`src/osmo_wake.cpp`) to send it. On Jan 1, 2027 the Action 6 ignored six broadcasts.
+  DJI's Q&A says the sender must have been connected to the camera recently, and only the iPhone had been. So
+  since firmware 0.1.39 the iPhone disconnects, the board connects as a remote and puts the camera to sleep, then
+  sends the broadcast: twice with its connection kept, twice without. The iPhone connects again once it is awake.
+- **Test sleep and wake** on the test page does this with the board. Without the board it tries the iPhone's last
+  idea (the wake message for an Osmo Nano), which never worked. Only once one of them has worked does a session let the camera sleep: 20 s after the car
   stopped with the run's videos on the phone. It is woken when the ignition comes back on, when the car moves, or
   after 25 minutes, because DJI allows 30. TT-Engine sleeps about a minute after the ignition goes off and can't
   wake it then: after 25 minutes the page asks for the ignition or a tap on the Osmo's screen. If the
@@ -203,7 +206,8 @@ After adding files: `cd ios && xcodegen generate`.
 - Real Osmo Action 6 and iPhone 15 Pro Max: recording, stopping, the small copy and the full file work
   (41 MB in under 1 s, 15 s from stop to the full file), and
   sleep works. Nothing to tap once the phone had been accepted and had joined the Wi-Fi before.
-- Not tried yet on a real Action 6: waking it with TT-Engine's broadcast.
+- Not solved yet: waking a real Action 6. TT-Engine's broadcast alone didn't (firmware 0.1.38); with the board
+  connected to the camera first (0.1.39) it is not tried yet.
 - Not tried yet: the video coach with a real key, a real run, or the Claude app's share menu.
 - Ideal line on four solo runs of one course (RaceChrono data, no cones recorded): 1.7 s quicker than the best run, by
   the model. Not checked by driving it.

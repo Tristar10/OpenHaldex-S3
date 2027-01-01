@@ -92,7 +92,7 @@ final class ConnectionTest: ObservableObject {
         if mayRecord { await endRecording() }
         session.cameraLent = false
         // A session started meanwhile keeps the remote.
-        if !(session.active && session.autoCamera) { camera.stop() }
+        if session.active && session.autoCamera { camera.start() } else { camera.stop() }
         func ended(_ s: Step) -> Step { if case .running = s { return .failed("Stopped.") } else { return s } }
         connect = ended(connect)
         record = ended(record)
@@ -200,7 +200,7 @@ final class ConnectionTest: ObservableObject {
         } else { online = .ok("The phone wasn't on the Osmo's Wi-Fi any more") }
     }
 
-    /// The iPhone alone first, then the car's board.
+    /// The car's board if it is connected. The iPhone alone never woke an Action 6, so only without the board.
     private func sleepAndWake() async {
         let engine = session.engine
         var ready = false
@@ -223,11 +223,12 @@ final class ConnectionTest: ObservableObject {
                 }
             }
             if OsmoWaker.address != nil { ready = true; board = .ok("Ready to wake this Osmo") }
-        } else { board = .failed("Not connected, so only the iPhone tries. Turn the ignition on to test the board.") }
+        } else { board = .failed("Not connected, so only the iPhone tries, which never worked. Turn the ignition on to test the board.") }
 
-        asleep = .running("Sending the camera to sleep")
-        guard await camera.sleep() else {
-            if !Task.isCancelled { asleep = .failed("The camera didn't agree to sleep.") }
+        let way: OsmoWaker.Way = ready ? .board : .phone, text = ready ? "the car's board" : "the iPhone alone"
+        asleep = .running(ready ? "The board connects to it. Accept on the Osmo's screen if it asks" : "Sending the camera to sleep")
+        guard await OsmoWaker.sleep(camera, by: way, board: engine) else {
+            if !Task.isCancelled { asleep = .failed(OsmoWaker.problem ?? "The camera didn't agree to sleep.") }
             return
         }
         asleep = .ok("Asleep")
@@ -235,15 +236,11 @@ final class ConnectionTest: ObservableObject {
         _ = await wait(10) { false }
         guard !Task.isCancelled else { return }
 
-        var ways: [(text: String, way: OsmoWaker.Way)] = [("the iPhone alone", .phone)]
-        if ready { ways.append(("the car's board", .board)) }
-        for (text, way) in ways {
-            awake = .running("Trying \(text)" + (way == .phone ? ". This can take a minute" : ""))
-            LinkLog.shared.add("test", "waking with \(text)")
-            let from = Date()
-            if await OsmoWaker.wake(camera, by: way, board: engine) { woke(text, way, from); return }
-            guard !Task.isCancelled else { return }
-        }
+        awake = .running("Trying \(text). This can take a minute")
+        LinkLog.shared.add("test", "waking with \(text)")
+        let from = Date()
+        if await OsmoWaker.wake(camera, by: way, board: engine) { woke(text, way, from); return }
+        guard !Task.isCancelled else { return }
         OsmoWaker.proven = nil
         awake = .failed("It didn't wake. Tap its screen.")
     }

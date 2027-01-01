@@ -223,7 +223,8 @@ final class TrackSession: ObservableObject {
             // DJI: a camera can't be woken after more than 30 minutes. Then it may sleep again.
             if -sleptSince.timeIntervalSinceNow > 25 * 60 { wantAwake = true; restedAfter = nil }
             if filming || onCourse || !cameraSleeps { wantAwake = true }
-            if !reachable { boardLeft = true } else if boardLeft { boardLeft = false; wantAwake = true }
+            // Without the board only a tap wakes it, and the phone has to notice that.
+            if !reachable { boardLeft = true; camera.start() } else if boardLeft { boardLeft = false; wantAwake = true }
             guard wantAwake else { return }
             guard reachable else {
                 message = Self.needsBoard
@@ -248,7 +249,7 @@ final class TrackSession: ObservableObject {
         restedAfter = run.id
         cameraRest = Task { [weak self] in
             guard let self else { return }
-            if await self.camera.sleep() { self.sleptSince = Date() }
+            if await OsmoWaker.sleep(self.camera, by: way, board: self.engine) { self.sleptSince = Date() }
             self.cameraRest = nil
         }
     }

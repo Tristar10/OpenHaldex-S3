@@ -117,6 +117,12 @@ final class OsmoLink: NSObject, ObservableObject {
         return true
     }
 
+    /// The car's board put it to sleep, over its own connection. Ours has ended before.
+    func sleepsByBoard() {
+        sleptAt = Date()
+        asleep = true
+    }
+
     /// What DJI's app does to wake an Osmo Nano (Osmosis), over the connection we have and then over
     /// a new one. Up to 70 s. It does nothing on an Action 5 Pro; not known for an Action 6.
     func wakeByFileLink() async -> Bool {
