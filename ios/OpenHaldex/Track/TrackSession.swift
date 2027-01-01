@@ -582,7 +582,8 @@ final class TrackSession: ObservableObject {
         if !example {
             try? FileManager.default.removeItem(at: Self.url(r))
             RunFiles.remove(r.id, from: Self.folder(r.day))
-            if r.clip != nil { try? FileManager.default.removeItem(at: Self.clipFile(r)) }
+            // The phone's copies, also the full one, which nothing would show any more. The Osmo keeps its own.
+            if r.clip != nil { for u in [Self.clipFile(r), Self.fullFile(r)] { try? FileManager.default.removeItem(at: u) } }
         }
         runs.removeAll { $0.id == id }
         if selected == id { selected = runs.last?.id }
