@@ -43,6 +43,9 @@ Nothing to press between runs. Add cones by hand.
 - Staging needs no tap: it is where the car stood with brake and gas held together (at least 5 bar and
   10 %), or without car data, where it last stood before the start line. The clock starts at the
   line. The run page shows the launch from staging to the line by itself.
+- Going to a cone or a wall and back isn't part of the line: turns on the spot are cut out with up to 50 m on each side and
+  the line is rounded there (`Core/WalkLine.swift`). Cones and walls stay where they were recorded. Real walk of
+  Jan 1, 2027: 163 m walked, 111 m of course.
 - A row of cones that forms a wall takes two taps: **Start wall** at its first cone, walk along it with the
   Dragy over the cones, **End wall** at its last one. The shape comes from the walk, averaged over half a
   second. Pointer cones can be recorded in between. Each run then shows how close it came to the wall.
@@ -180,6 +183,19 @@ clip from the phone, never from the camera. The log it can share has every messa
 - **Share video** makes an MP4 from 3 s before the start to 3 s after the finish, with sound, from the 720p copy or
   from the camera's full file, which it can fetch first.
 
+## Live page
+
+- Opens by itself with **Start session** and covers the app (`LiveView.swift`). **Runs and coach** goes back to the Track page, **Live page** returns.
+- One big sign says what the run detector does: waiting for GPS, not started (with the distance to the start line), ready, run started,
+  finished, or not counted and why. It also says when the car passed the start line the wrong way, beside it, or too slowly.
+- Time, gap to the best run at the same place, speed, last and best time, and a map with the course, cones, walls, both lines and the car.
+- A run starts when the car crosses the start line at more than 5 mph, or sets off while waiting on the line or up to
+  16 ft past it. On Jan 1, 2027 a car on the line rolled over it too slowly and the whole drive was missed.
+- On a short walked course a run may take as little as 5 s (walked length at 45 mph), else at least 15 s.
+- The page stays lit while the car moves. **Show the live page with an example** plays a made-up run.
+- `Core/LiveRun.swift` decides what to show and is tested with replayed drives. `TRACK_DAY=<unpacked Logs zip> swift test --filter RealDayTests`
+  replays a real day.
+
 ## Files
 
 `Documents/Track/<day>/` (Files app, On My iPhone, OpenHaldex): `r<ms>.json` per run with the raw
@@ -219,5 +235,6 @@ After adding files: `cd ios && xcodegen generate`.
 - Not tried yet: the video coach with a real key, a real run, or the Claude app's share menu.
 - Ideal line on four solo runs of one course (RaceChrono data, no cones recorded): 1.7 s quicker than the best run, by
   the model. Not checked by driving it.
-- Not tried yet: a wall recorded on a real course walk.
+- First real course walk and drive (Jan 1, 2027): 10 cones and 4 walls recorded, car data complete, but the drive started no run
+  (see Live page). Its log replayed with the start rule since then gives 39.84 s. Not driven again yet.
 - Not tried yet: a run timed with the real Dragy, TT-Engine's fast feed in this app, a real event.

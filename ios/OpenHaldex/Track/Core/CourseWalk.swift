@@ -147,7 +147,7 @@ struct CourseWalk {
     mutating func note(_ i: Int, _ text: String) { if marks.indices.contains(i) { marks[i].note = text } }
     mutating func removeMark(_ i: Int) { if marks.indices.contains(i) { marks.remove(at: i) } }
 
-    /// The path up to now. Averaged over 2 s,
+    /// The line of the course up to now, without the way to a cone or a wall and back (WalkLine). Averaged over 2 s,
     /// one point per metre, so standing around to look at a cone makes no knot.
     func path() -> WalkedPath? {
         guard let start, fixes.count > startCount, let to = fixes.last else { return nil }
@@ -162,6 +162,12 @@ struct CourseWalk {
         }
         while lat.count > 1, Self.metres(lat.last!, lon.last!, to.lat, to.lon).far < 1 { lat.removeLast(); lon.removeLast(); fixAt.removeLast() }
         lat.append(to.lat); lon.append(to.lon); fixAt.append(fixes.count)
+
+        let flat = zip(lat, lon).map { Gate(lat: start.lat, lon: start.lon, heading: 0).position(GPSFix(time: 0, lat: $0, lon: $1, speed: 0, heading: 0, hAcc: 0, sats: 0, good: true)) }
+        let line = WalkLine.keep(flat.map(\.across), flat.map(\.along))
+        lat = WalkLine.rounded(line.points.map { lat[$0] }, cuts: line.cuts)
+        lon = WalkLine.rounded(line.points.map { lon[$0] }, cuts: line.cuts)
+        fixAt = line.points.map { fixAt[$0] }
 
         var along = [0.0]
         for i in lat.indices.dropFirst() { along.append(along[i - 1] + Self.metres(lat[i - 1], lon[i - 1], lat[i], lon[i]).far) }

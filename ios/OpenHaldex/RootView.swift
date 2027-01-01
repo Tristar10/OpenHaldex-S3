@@ -30,6 +30,7 @@ struct RootView: View {
         .scrollContentBackground(.hidden)
         .background(ThemeBackground())
         .overlay(alignment: .top) { ToastView() }
+        .overlay { LiveView(session: model.track) }
         .overlay { DarkPage(session: model.track) }
         .overlay { CueOverlay(session: model.track) }
     }

@@ -40,6 +40,28 @@ struct Course: Codable, Equatable {
     var finish: Gate
     /// Set if the lines come from the course walk and not from the first run.
     var walk: WalkedPath?
+
+    /// A finish sooner than this after the start is another part of the course passing by. On a short walked
+    /// course in an empty lot the real finish can come sooner than 15 s.
+    var minSeconds: Double { walk.map { min(RunDetector.minSeconds, max(5, $0.length / 20)) } ?? RunDetector.minSeconds }
+}
+
+/// Finds the moment a run starts. Usually that is where the car crosses the line at speed. With the car waiting on
+/// the line, or a little past it by the GPS, it is when the car sets off: the position wanders
+/// by a few feet, and then nothing crosses the line any more.
+struct StartClock {
+    private var at: Double?
+
+    /// The start time, once the car is on its way.
+    mutating func push(_ a: GPSFix, _ f: GPSFix, _ g: Gate) -> Double? {
+        let p = g.position(f)
+        if let t = g.crossing(a, f) { at = t }
+        else if p.along < 0 || p.along > 10 || abs(p.across) > g.halfWidth { at = nil }
+        else if f.speed < 0.5, p.along < Self.past { at = f.time }
+        return f.speed > RunDetector.carSpeed && p.along > g.position(a).along ? at : nil
+    }
+    /// Metres past the line that still count as waiting on it.
+    static let past = 5.0
 }
 
 /// One drive from standing still to standing still that was fast enough to be a run.
@@ -60,6 +82,8 @@ struct RunDetector {
         case abandoned          // launched, but it wasn't a run
     }
     enum State: Equatable { case waiting, running }
+    /// Why a started run got no time.
+    enum Drop: Equatable { case stopped, tooLong, tooShort, noGPS }
 
     static let stopSpeed = 1.5, launchSpeed = 6.0, runSpeed = 11.0
     /// Faster than anyone walks over the line with the receiver in a pocket.
@@ -73,8 +97,12 @@ struct RunDetector {
     private var stoppedSince: Double?
     private var launchedAt: Double?
     private var fastSeconds = 0.0
+    private var clock = StartClock()
     private var crossedStart = false
-    private var finishedAt: Double?
+    /// When the car crossed the lines, on the GPS clock. Without a course the start is the launch.
+    private(set) var startedAt: Double?
+    private(set) var finishedAt: Double?
+    private(set) var dropped: Drop?
 
     init(course: Course? = nil) { self.course = course }
 
@@ -98,7 +126,7 @@ struct RunDetector {
         if let last = buffer.last {
             guard f.time > last.time else { return nil }
             // The receiver was gone for long enough that this is a different drive.
-            if f.time - last.time > 20 { let was = state; reset(); buffer = [f]; return was == .running ? .abandoned : nil }
+            if f.time - last.time > 20 { let was = state; if was == .running { dropped = .noGPS }; reset(); buffer = [f]; return was == .running ? .abandoned : nil }
         }
         let prev = buffer.last
         buffer.append(f)
@@ -106,16 +134,20 @@ struct RunDetector {
         switch state {
         case .waiting:
             // Keep only the current drive, plus a few seconds of standing before it.
-            if f.speed < Self.stopSpeed {
+            if f.speed < 0.5 {
                 buffer.removeAll { $0.time < f.time - 3 }
             } else if let first = buffer.first, f.time - first.time > Self.maxSeconds {
                 buffer.removeAll { $0.time < f.time - 30 }
             }
-            let atLine = f.speed > Self.carSpeed && course.flatMap { c in prev.flatMap { c.start.crossing($0, f) } } != nil
+            var crossed: Double?
+            if let c = course, let prev { crossed = clock.push(prev, f, c.start) }
+            let atLine = crossed != nil
             // With a course, driving around the paddock is not a launch: only the start line is.
             if atLine || (course == nil && f.speed >= Self.launchSpeed) {
                 state = .running
                 launchedAt = f.time
+                startedAt = crossed ?? f.time
+                dropped = nil
                 crossedStart = atLine
                 fastSeconds = 0
                 stoppedSince = nil
@@ -127,7 +159,7 @@ struct RunDetector {
         case .running:
             if let prev, f.speed > Self.runSpeed { fastSeconds += min(f.time - prev.time, 0.5) }
             if let c = course, let prev, crossedStart, finishedAt == nil,
-               let t = c.finish.crossing(prev, f), t - (launchedAt ?? t) > Self.minSeconds {
+               let t = c.finish.crossing(prev, f), t - (launchedAt ?? t) > c.minSeconds {
                 finishedAt = t
             }
             // A few more seconds for the video, and so the finish line can still be moved later on.
@@ -144,6 +176,7 @@ struct RunDetector {
             if course == nil, !tooLong, seconds > Self.minSeconds, fastSeconds > 5 {
                 return end(.finished(Pass(fixes: buffer)))
             }
+            dropped = tooLong ? .tooLong : course == nil ? .tooShort : .stopped
             return end(.abandoned)
         }
     }
@@ -155,7 +188,9 @@ struct RunDetector {
         buffer = []
         stoppedSince = nil
         launchedAt = nil
+        startedAt = nil
         fastSeconds = 0
+        clock = StartClock()
         crossedStart = false
         finishedAt = nil
     }
@@ -200,10 +235,10 @@ enum CourseBuilder {
     /// Start and finish times of a pass on a course.
     static func cut(_ pass: Pass, _ c: Course) -> (start: Double, finish: Double)? {
         let f = pass.fixes
-        var s: Double?
+        var s: Double?, clock = StartClock()
         for i in f.indices.dropFirst() {
-            if s == nil { s = c.start.crossing(f[i - 1], f[i]) }
-            else if let s0 = s, let t = c.finish.crossing(f[i - 1], f[i]), t - s0 > RunDetector.minSeconds { return (s0, t) }
+            if s == nil { s = clock.push(f[i - 1], f[i], c.start) }
+            else if let s0 = s, let t = c.finish.crossing(f[i - 1], f[i]), t - s0 > c.minSeconds { return (s0, t) }
         }
         return nil
     }

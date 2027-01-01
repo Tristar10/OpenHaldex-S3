@@ -52,6 +52,9 @@ final class TrackSession: ObservableObject {
     let gps = GpsLink()
     let camera = OsmoLink()
     let clips = ClipFetcher()
+    let live = LiveFeed()
+    /// The live page covers the app during a session, until someone wants to see the runs.
+    @Published var liveShown = true
     private(set) lazy var walk = WalkSession(gps: gps) { [weak self] in self?.use($0, $1) }
     /// The connection test is using the camera.
     var cameraLent = false
@@ -115,6 +118,8 @@ final class TrackSession: ObservableObject {
         message = nil
         detector = RunDetector(course: course)
         detector.staging = lastStaging
+        live.reset(course, runs: runs)
+        liveShown = true
         sync = ClockSync()
         car = [:]
         cameraStart = nil
@@ -181,6 +186,7 @@ final class TrackSession: ObservableObject {
         let power = [.charging, .full].contains(UIDevice.current.batteryState)
         if charging != power { charging = power }
         if filming, !onCourse { touched() }
+        if liveShown, live.busy { touched() }
         let idle = darkens && Date().timeIntervalSince(lastTouch) > heat.darkAfter && Date() > readUntil
         if dark != idle { dark = idle }
         // The full files that had to wait, newest first, while the car stands in grid.
@@ -203,6 +209,7 @@ final class TrackSession: ObservableObject {
         carConnected = engine?.state == .ready
         carCount = 0
         flushRaw()
+        live.tick()
         // RaceChrono clears the board's list when it connects; ask again for what went missing.
         let now = Date().timeIntervalSince1970
         let missing = CarPacket.pids.filter { now - (carSeen[$0] ?? 0) > 3 }
@@ -302,7 +309,10 @@ final class TrackSession: ObservableObject {
         case .abandoned: if !onCourse { dropCamera() }
         case nil: break
         }
-        switch detector.push(f) {
+        let event = detector.push(f)
+        // Before the run is saved: then the page has its exact time.
+        live.push(f, detector, event)
+        switch event {
         case .launched:
             onCourse = true
             startCamera()
@@ -539,6 +549,7 @@ final class TrackSession: ObservableObject {
                            cues: cuesGiven.isEmpty ? nil : cuesGiven)
         cuesGiven = []
         runs.append(run)
+        live.result(run)
         touched()
         readUntil = Date().addingTimeInterval(PhoneHeat.readAfterRun)
         scout = nil
@@ -612,6 +623,7 @@ final class TrackSession: ObservableObject {
         course = nil
         detector.course = nil
         runs = []
+        if active { live.show(nil, runs: []) }
         selected = nil
         report = nil
         ideal = nil
@@ -666,6 +678,7 @@ final class TrackSession: ObservableObject {
     func refreshReport() {
         // Also after a line moved or a run was deleted.
         detector.staging = lastStaging
+        if active { live.show(course, runs: runs) }
         reportTask?.cancel()
         follow = nil
         guard let id = selected ?? runs.last?.id else { report = nil; ideal = nil; idealFor = nil; setPlan(nil); return }

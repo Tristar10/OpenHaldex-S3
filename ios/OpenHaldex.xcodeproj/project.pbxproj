@@ -18,7 +18,9 @@
 		12F205D05EA56012D6961619 /* coach-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 31E6CA28ECE74F0A23D324D7 /* coach-bridge.js */; };
 		13821F1507AB9497FF35CB97 /* VideoCoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 606FBCF3CEB89FB7F7403332 /* VideoCoach.swift */; };
 		159AF2379BEA2E7FDDA416D6 /* Cues.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30E58933643F136E3E18331B /* Cues.swift */; };
+		16A0C674A17B272832ADF3FF /* LiveRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E87D782699D01BD5CCB7C1D /* LiveRun.swift */; };
 		17EBDF5202A50EA721680599 /* LineSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16CF0FA5BA1E59904D65761A /* LineSection.swift */; };
+		1BB98B79AF8987EB09C2D6C1 /* WalkLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD26ACF34C390A5CEBF4F7BF /* WalkLine.swift */; };
 		1BDE3980879B28C8EAA75C76 /* OsmoLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D34A17FCFD4F1D4DC51EDC /* OsmoLink.swift */; };
 		1FBBE364387750D547CCC2CB /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 162BA6373FAE4903F60581E1 /* DashboardView.swift */; };
 		1FC6669907C332561DB4007E /* coach.js in Resources */ = {isa = PBXBuildFile; fileRef = B3597A3C8F39C54B9A4306F0 /* coach.js */; };
@@ -31,6 +33,7 @@
 		42EA109682B74C495BD5DB34 /* BootsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9F05D36C8D8E4F795B8C48 /* BootsView.swift */; };
 		44088211BE809F931223281A /* OsmoWaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533300782DD3646E1345F668 /* OsmoWaker.swift */; };
 		478224BAC7C6389BCEB99A35 /* DarkPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CCA9756788FD66EB98DA7E5 /* DarkPage.swift */; };
+		49EB0D0E4E8159659EB02AF8 /* LiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E288D5107B26FB46F9DE2A36 /* LiveView.swift */; };
 		5558A0EF921E531EE87733B0 /* ModesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37D1E309CE8A49ED7D4F6747 /* ModesView.swift */; };
 		58CF978B56DBB61F9B96F67C /* SampleDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0062AAC7FC89966B8CBB4D69 /* SampleDrive.swift */; };
 		5984AF4BDE17811D0CB1D5B5 /* GPSFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6537A0C757DCF76B05CF0F21 /* GPSFix.swift */; };
@@ -97,6 +100,7 @@
 		342ADED42F0DEFC36FA2380B /* HaldexVisual.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HaldexVisual.swift; sourceTree = "<group>"; };
 		349E0C739FC7DAFE7ADDB626 /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
 		37D1E309CE8A49ED7D4F6747 /* ModesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModesView.swift; sourceTree = "<group>"; };
+		3E87D782699D01BD5CCB7C1D /* LiveRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRun.swift; sourceTree = "<group>"; };
 		49D21AB5B7A087A29E5EFF95 /* RunVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunVideo.swift; sourceTree = "<group>"; };
 		533300782DD3646E1345F668 /* OsmoWaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OsmoWaker.swift; sourceTree = "<group>"; };
 		589939F585EA39663D105150 /* RunFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunFiles.swift; sourceTree = "<group>"; };
@@ -130,6 +134,7 @@
 		C60ECBF5700C86ACF7C02768 /* PhoneHeat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneHeat.swift; sourceTree = "<group>"; };
 		CB70341F8D1D5AF2B75031C0 /* CourseWalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseWalk.swift; sourceTree = "<group>"; };
 		CC9524F9DC29E4874B124912 /* OverlayExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayExport.swift; sourceTree = "<group>"; };
+		CD26ACF34C390A5CEBF4F7BF /* WalkLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkLine.swift; sourceTree = "<group>"; };
 		CD3808E5BE9342C783C8ECD8 /* ConeSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConeSection.swift; sourceTree = "<group>"; };
 		CEB99B7A530E9B30895548B4 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		D02246DAC5848C5977AB6D77 /* RunDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunDetector.swift; sourceTree = "<group>"; };
@@ -142,6 +147,7 @@
 		D9BA7AFB9124AB403D0C4630 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		DD9269C7CB736E4094DB667A /* ConnectionTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionTest.swift; sourceTree = "<group>"; };
 		E0EAD7102EDB5DC4D14BEF86 /* OpenHaldexApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenHaldexApp.swift; sourceTree = "<group>"; };
+		E288D5107B26FB46F9DE2A36 /* LiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveView.swift; sourceTree = "<group>"; };
 		E7DAA36CAB1A7F2DBD494636 /* WalkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkView.swift; sourceTree = "<group>"; };
 		EDABE37D5A5928EF9FADBD5F /* CueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueView.swift; sourceTree = "<group>"; };
 		EF200BFDE73F11463E8A2EB5 /* CoachEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachEngine.swift; sourceTree = "<group>"; };
@@ -168,6 +174,7 @@
 				8CCA9756788FD66EB98DA7E5 /* DarkPage.swift */,
 				2C424ECE410A069387634981 /* GpsLink.swift */,
 				16CF0FA5BA1E59904D65761A /* LineSection.swift */,
+				E288D5107B26FB46F9DE2A36 /* LiveView.swift */,
 				B1D34A17FCFD4F1D4DC51EDC /* OsmoLink.swift */,
 				533300782DD3646E1345F668 /* OsmoWaker.swift */,
 				CC9524F9DC29E4874B124912 /* OverlayExport.swift */,
@@ -197,6 +204,7 @@
 				6537A0C757DCF76B05CF0F21 /* GPSFix.swift */,
 				FCF8EBA28C9975D92748D3EF /* IdealLine.swift */,
 				0AD653DC5694B78E287FDD2E /* LinkLog.swift */,
+				3E87D782699D01BD5CCB7C1D /* LiveRun.swift */,
 				65BBDA8A479A1333F022B42B /* Overlay.swift */,
 				C60ECBF5700C86ACF7C02768 /* PhoneHeat.swift */,
 				7825CFE709D4B32461709DC0 /* RunData.swift */,
@@ -204,6 +212,7 @@
 				6C1A4EA5FB348B81CD140591 /* RunTable.swift */,
 				0062AAC7FC89966B8CBB4D69 /* SampleDrive.swift */,
 				D0E412C1B66DC59465BEDC7A /* VideoAdvice.swift */,
+				CD26ACF34C390A5CEBF4F7BF /* WalkLine.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -372,6 +381,8 @@
 				73C94EF30438EF3CEA158530 /* LaunchOverlay.swift in Sources */,
 				17EBDF5202A50EA721680599 /* LineSection.swift in Sources */,
 				86E7D35D9EF8461A90FE6945 /* LinkLog.swift in Sources */,
+				16A0C674A17B272832ADF3FF /* LiveRun.swift in Sources */,
+				49EB0D0E4E8159659EB02AF8 /* LiveView.swift in Sources */,
 				E833D7EFC1162A219060E64A /* LogViewerView.swift in Sources */,
 				5558A0EF921E531EE87733B0 /* ModesView.swift in Sources */,
 				67EBBAB333255824A6968745 /* MoreView.swift in Sources */,
@@ -400,6 +411,7 @@
 				CFC8A5FBDBC2E45762B57EDA /* VideoAdvice.swift in Sources */,
 				13821F1507AB9497FF35CB97 /* VideoCoach.swift in Sources */,
 				208A72FCCB1C33311D06B555 /* VideoCoachSection.swift in Sources */,
+				1BB98B79AF8987EB09C2D6C1 /* WalkLine.swift in Sources */,
 				088901C794EBC90341F53B6A /* WalkView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

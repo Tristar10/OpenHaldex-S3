@@ -27,6 +27,9 @@ struct TrackView: View {
                         .font(.title3.bold()).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .foregroundStyle(session.active ? Theme.pink : Theme.cyan)
+                if session.active {
+                    Button { session.liveShown = true } label: { Label("Live page", systemImage: "gauge.with.dots.needle.67percent").font(.title3.bold()).frame(maxWidth: .infinity).padding(.vertical, 6) }
+                }
                 if session.active, camera.recording || session.filming { cameraSign }
                 if session.active, let w = session.heat.warning(charging: session.charging) { Label(w, systemImage: "thermometer.sun.fill").font(.callout.bold()).foregroundStyle(.orange) }
                 if session.active { status }
@@ -43,7 +46,10 @@ struct TrackView: View {
             if session.runs.isEmpty, !session.example { walkSection }
             if !session.runs.isEmpty || session.course != nil { courseLines }
             if session.runs.isEmpty, !session.active {
-                Section { Button("Show an example") { session.showExample() } }
+                Section {
+                    Button("Show an example") { session.showExample() }
+                    Button("Show the live page with an example") { session.live.startDemo() }
+                }
             }
             if !session.active, !session.example {
                 Section {
@@ -87,7 +93,7 @@ struct TrackView: View {
     /// Readable at a glance from the driver's seat while pulling up to staging.
     private var cameraSign: some View {
         VStack(spacing: 4) {
-            Label(camera.recording ? "RECORDING" : "NOT RECORDING", systemImage: camera.recording ? "record.circle" : "exclamationmark.triangle.fill")
+            Label(camera.recording ? "OSMO IS FILMING" : "OSMO NOT FILMING", systemImage: camera.recording ? "record.circle" : "exclamationmark.triangle.fill")
                 .font(.system(size: 34, weight: .black, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5)
             if !camera.recording { Text(camera.asleep ? "The Osmo is asleep. Tap its screen." : camera.problem ?? (camera.state == .ready ? "Starting the camera" : "The camera isn't connected")).font(.callout.bold()) }
         }
