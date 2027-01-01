@@ -207,9 +207,9 @@ After adding files: `cd ios && xcodegen generate`.
   (41 MB in under 1 s, 15 s from stop to the full file), and
   sleep works. Nothing to tap once the phone had been accepted and had joined the Wi-Fi before.
 - Waking a real Action 6 works on the test page since TT-Engine 0.1.39, where the board connects to the camera first
-  (reported by the driver on Jan 1, 2027; no log of it, so how long it takes is not known). The broadcast alone
-  (0.1.38) didn't. Not tried yet: sleep and wake during a session.
-- A real Dragy passed the test page (same day, same source).
+  (log of Jan 1, 2027): on the first broadcast, 4.4 s from the request until the iPhone was connected again. It had
+  slept 13 s. The broadcast alone (0.1.38) didn't. Not tried yet: waking after a longer sleep, and in a session.
+- A real Dragy passed the test page (same day): 24 to 29 positions a second once settled.
 - Not tried yet: the video coach with a real key, a real run, or the Claude app's share menu.
 - Ideal line on four solo runs of one course (RaceChrono data, no cones recorded): 1.7 s quicker than the best run, by
   the model. Not checked by driving it.
