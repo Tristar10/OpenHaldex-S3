@@ -206,10 +206,12 @@ After adding files: `cd ios && xcodegen generate`.
 - Real Osmo Action 6 and iPhone 15 Pro Max: recording, stopping, the small copy and the full file work
   (41 MB in under 1 s, 15 s from stop to the full file), and
   sleep works. Nothing to tap once the phone had been accepted and had joined the Wi-Fi before.
-- Not solved yet: waking a real Action 6. TT-Engine's broadcast alone didn't (firmware 0.1.38); with the board
-  connected to the camera first (0.1.39) it is not tried yet.
+- Waking a real Action 6 works on the test page since TT-Engine 0.1.39, where the board connects to the camera first
+  (reported by the driver on Jan 1, 2027; no log of it, so how long it takes is not known). The broadcast alone
+  (0.1.38) didn't. Not tried yet: sleep and wake during a session.
+- A real Dragy passed the test page (same day, same source).
 - Not tried yet: the video coach with a real key, a real run, or the Claude app's share menu.
 - Ideal line on four solo runs of one course (RaceChrono data, no cones recorded): 1.7 s quicker than the best run, by
   the model. Not checked by driving it.
 - Not tried yet: a wall recorded on a real course walk.
-- Not tried yet: a real Dragy, TT-Engine's fast feed in this app, a real event.
+- Not tried yet: a run timed with the real Dragy, TT-Engine's fast feed in this app, a real event.
