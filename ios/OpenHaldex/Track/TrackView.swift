@@ -46,7 +46,10 @@ struct TrackView: View {
                 Section { Button("Show an example") { session.showExample() } }
             }
             if !session.active, !session.example {
-                Section { NavigationLink("Test the Dragy and the Osmo") { ConnectionTestView(session: session) } }
+                Section {
+                    NavigationLink("Logs") { LogsView() }
+                    NavigationLink("Test the Dragy and the Osmo") { ConnectionTestView(session: session) }
+                }
             }
         }
         .navigationTitle(session.example ? "Track (example)" : "Track")

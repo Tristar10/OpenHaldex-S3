@@ -197,35 +197,4 @@ struct SavedRun: Codable, Identifiable {
             return d > 0 ? y[j] + (y[j + 1] - y[j]) * (v - x[j]) / d : y[j + 1]
         }
     }
-
-    /// RaceChrono's CSV v3 layout, so the run still opens in the web coach and in
-    /// any tool that already reads those exports.
-    func raceChronoCSV() -> String {
-        let r = coachRun()
-        guard let ch = r["ch"] as? [String: [Double]], let v = ch["v"] else { return "" }
-        let cols: [(String, String, String, String)] = [
-            ("latitude", "deg", "100: gps", "lat"), ("longitude", "deg", "100: gps", "lon"), ("speed", "m/s", "100: gps", "v"),
-            ("longitudinal_acc", "G", "calc", "ax"), ("lateral_acc", "G", "calc", "ay"),
-            ("accelerator_pos", "%", "200: canbus", "thr"), ("brake_pressure", "bar", "200: canbus", "brk"),
-            ("steering_angle", "deg", "200: canbus", "steer"), ("vehicle_speed", "km/h", "200: canbus", "can_v"),
-            ("rpm", "rpm", "200: canbus", "rpm"), ("abs_active", "", "200: canbus", "abs"), ("haldex_lock", "%", "200: canbus", "lock"),
-            ("wheel_speed_fl", "km/h", "200: canbus", "wfl"), ("wheel_speed_fr", "km/h", "200: canbus", "wfr"),
-            ("wheel_speed_rl", "km/h", "200: canbus", "wrl"), ("wheel_speed_rr", "km/h", "200: canbus", "wrr"),
-            ("coolant_temp", "C", "200: canbus", "cool"), ("engine_oil_temp", "C", "200: canbus", "oil"),
-        ].filter { ch[$0.3] != nil }
-        var out = "This file is created by OpenHaldex\nFormat,3\nTrack name,\(courseId)\n\n"
-        out += (["timestamp", "fragment_id", "lap_number", "elapsed_time", "device_update_rate"] + cols.map(\.0)).joined(separator: ",") + "\n"
-        out += (["unix time", "", "", "s", "Hz"] + cols.map(\.1)).joined(separator: ",") + "\n"
-        out += (["", "", "", "", "100: gps"] + cols.map(\.2)).joined(separator: ",") + "\n"
-        let rate = r["rate"] as? Double ?? 0
-        // The last row repeats the final values at the finish line itself, so the lap time is exact.
-        for k in 0...v.count {
-            let i = min(k, v.count - 1), e = min(Double(k) / 20, time)
-            if k == v.count, time - Double(i) / 20 < 0.001 { break }
-            var row = [String(format: "%.3f", start + e), "0", "1", String(format: "%.3f", e), String(format: "%.0f", rate)]
-            for c in cols { row.append(String(format: c.3 == "lat" || c.3 == "lon" ? "%.7f" : "%.3f", ch[c.3]![i])) }
-            out += row.joined(separator: ",") + "\n"
-        }
-        return out
-    }
 }

@@ -52,3 +52,12 @@ test('cues for the next run', () => {
   assert.ok(any > 0);
   assert.equal(JSON.parse(js.coachReport(JSON.stringify([runs[0]]), runs[0].id)).cuePlan, null);
 });
+
+test('the CSV of a run reads back with every channel the coach uses', () => {
+  const js = vm.createContext({});
+  vm.runInContext(fs.readFileSync(new URL('../OpenHaldex/Track/coach.js', import.meta.url), 'utf8'), js);
+  const { runs } = js.Coach.parseCsv(fs.readFileSync(process.env.TRACK_OUT + '/table.csv', 'utf8'));
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].time, 44.333);
+  for (const k of ['lat', 'lon', 'v', 'ax', 'ay', ...Object.keys(js.Coach.CHANNELS)]) assert.ok(runs[0].ch[k] || k === 'brk', k);
+});

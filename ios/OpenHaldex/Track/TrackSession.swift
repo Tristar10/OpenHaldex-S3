@@ -581,6 +581,7 @@ final class TrackSession: ObservableObject {
         guard let r = runs.first(where: { $0.id == id }) else { return }
         if !example {
             try? FileManager.default.removeItem(at: Self.url(r))
+            RunFiles.remove(r.id, from: Self.folder(r.day))
             if r.clip != nil { try? FileManager.default.removeItem(at: Self.clipFile(r)) }
         }
         runs.removeAll { $0.id == id }
@@ -715,6 +716,7 @@ final class TrackSession: ObservableObject {
         guard !example else { return }
         do { try JSONEncoder().encode(r).write(to: Self.url(r), options: .atomic) }
         catch { message = "Couldn't save the run: \(error.localizedDescription)" }
+        RunFiles.write(r, to: Self.folder(r.day)) { [weak self] in self?.message = $0 }
     }
     private func saveCourse() {
         guard !example, let c = course, let d = try? JSONEncoder().encode(c) else { return }

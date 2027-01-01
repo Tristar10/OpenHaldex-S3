@@ -186,8 +186,14 @@ clip from the phone, never from the camera. The log it can share has every messa
 samples, `course.json` with the lines, the walked path and every cone (position, GPS accuracy, the side it
 was passed on), `course_<id>.json` for an earlier course that day, `walk_course_<id>.json` with every
 position from the walk, `log_<time>.txt` with everything received, in case a run
-is missed. `r<ms>.mp4` is the run's 720p video, `r<ms>_full.mp4` the camera's own file.
-Sharing a run gives RaceChrono's CSV v3 layout.
+is missed. `r<ms>.csv` is written with every saved run, and `runs.csv` has one line per run of that day: time, cones,
+top speed, peak g, temperatures, launch, video name. `r<ms>.mp4` is the run's 720p video, `r<ms>_full.mp4` the camera's own file.
+
+- The CSV has RaceChrono's v3 layout, 25 rows a second, with every channel the car sent (`Core/RunTable.swift`). Rows
+  before the start line (up to 20 s, so with the launch) and after the finish have no lap number. An empty cell
+  means no data at that moment.
+- **Logs** on the Track page lists every day and shares one as a zip, for example with AirDrop to a Mac. The zip
+  has everything but the videos. Nothing leaves the phone by itself.
 
 ## Code
 

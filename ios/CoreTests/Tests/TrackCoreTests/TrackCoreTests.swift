@@ -237,6 +237,62 @@ final class RunTests: XCTestCase {
     }
 }
 
+final class RunTableTests: XCTestCase {
+    private func sample() -> SavedRun {
+        let t = stride(from: 1_800_000_000.0, to: 1_800_000_058, by: 0.06).map { $0 }
+        var r = SavedRun(id: "r1800000004012", day: "2027-01-15", courseId: "a", fixes: SampleDrive.fixes(from: 1_800_000_000, top: 14), car: [:],
+                         start: 1_800_000_004.0123, finish: 1_800_000_048.3456, cones: 2, gpsName: "DRG70, x")
+        for c in CarChannel.allCases { r.car[c.rawValue] = .init(t: t, v: t.map { sin($0 - 1_800_000_000) * 10 + 20 }) }
+        r.car["gear"] = .init(t: t, v: t.map { $0 < 1_800_000_020 ? 2 : 3 })
+        r.car["brake"] = .init(t: t.filter { $0 < 1_800_000_030 }, v: t.filter { $0 < 1_800_000_030 }.map { _ in 7.5 })
+        return r
+    }
+    private func cells(_ s: String) -> [[String]] { s.split(separator: "\n", omittingEmptySubsequences: false).map { $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init) } }
+
+    func testEveryChannelAndTheExactTime() throws {
+        let r = sample(), csv = r.raceChronoCSV(), rows = cells(csv), names = rows[4]
+        XCTAssertEqual(names.count, 5 + 6 + CarChannel.allCases.count)
+        XCTAssertEqual(Set(names).count, names.count)
+        let body = rows[7...].filter { $0.count > 1 }
+        XCTAssert(body.allSatisfy { $0.count == names.count } && rows[5].count == names.count && rows[6].count == names.count)
+        let lap = body.filter { $0[2] == "1" }, e = lap.compactMap { Double($0[3]) }
+        XCTAssertEqual(e.first, 0)
+        XCTAssertEqual(try XCTUnwrap(e.last), r.time, accuracy: 0.0006)
+        XCTAssert(zip(e, e.dropFirst()).allSatisfy { $0 < $1 })
+        XCTAssertEqual(e.count, Int(r.time * 25) + 2)
+        XCTAssertEqual(body.first?[2], "")
+        XCTAssertEqual(body.last?[2], "")
+        func at(_ name: String, _ sec: Double) throws -> String { let i = try XCTUnwrap(names.firstIndex(of: name)); return try XCTUnwrap(lap.first { Double($0[3])! >= sec })[i] }
+        XCTAssertEqual(try at("gear", 15.9), "2")
+        XCTAssertEqual(try at("gear", 16.1), "3")
+        XCTAssertEqual(try at("brake_pressure", 20), "7.5")
+        XCTAssertEqual(try at("brake_pressure", 30), "")
+        if let out = ProcessInfo.processInfo.environment["TRACK_OUT"] { try csv.write(toFile: "\(out)/table.csv", atomically: true, encoding: .utf8) }
+    }
+    func testAHoleInTheGPSStaysEmpty() throws {
+        var r = sample()
+        r.fixes.removeAll { $0.time > 1_800_000_020 && $0.time < 1_800_000_022 }
+        let rows = cells(r.raceChronoCSV())
+        XCTAssertEqual(rows[7...].filter { $0.count > 5 && $0[5].isEmpty }.count, 50, accuracy: 2)
+    }
+    func testOneLinePerRun() {
+        let r = sample(), row = RunTable.row(r, zone: TimeZone(secondsFromGMT: 0)!)
+        XCTAssertEqual(row.count, RunTable.header.count)
+        XCTAssertEqual(Array(row[0...7]), ["r1800000004012.csv", "2027-01-15", "08:00:04", "a", "44.333", "2", "48.333", "no"])
+        XCTAssertEqual(row[20], "DRG70  x")
+        XCTAssert(row.allSatisfy { !$0.contains(",") })
+        var later = r
+        later.id = "r1800000604012"
+        var t = RunTable.updated("", row: RunTable.row(later))
+        t = RunTable.updated(t, row: row)
+        t = RunTable.updated(t, row: row)
+        XCTAssertEqual(t.split(separator: "\n").map { $0.prefix(14) }, ["file,date,star", "r1800000004012", "r1800000604012"])
+        t = RunTable.updated(t, gone: r.id)
+        XCTAssertEqual(t.split(separator: "\n").count, 2)
+        if let out = ProcessInfo.processInfo.environment["TRACK_OUT"] { try? t.write(toFile: "\(out)/runs.csv", atomically: true, encoding: .utf8) }
+    }
+}
+
 final class WalkTests: XCTestCase {
     /// Walks a driven path at 1.4 m/s with the receiver wandering by about half a metre.
     static func walk(_ drive: [GPSFix], from t0: Double, cones: [Int] = [], off: Double = 0) -> (path: WalkedPath, walk: CourseWalk)? {

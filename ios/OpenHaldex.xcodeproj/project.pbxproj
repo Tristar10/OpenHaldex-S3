@@ -12,6 +12,7 @@
 		07D2E6F315B70733866C7086 /* BarlowCondensed-BoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1F68907BBCA85FF59BEABF12 /* BarlowCondensed-BoldItalic.ttf */; };
 		088901C794EBC90341F53B6A /* WalkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7DAA36CAB1A7F2DBD494636 /* WalkView.swift */; };
 		0DDC9BBBB4EF3570FEDDB179 /* ConnectionTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD9269C7CB736E4094DB667A /* ConnectionTest.swift */; };
+		0E785A8AB01ABF39CB7DA13D /* RunFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 589939F585EA39663D105150 /* RunFiles.swift */; };
 		0EBB9A05222DCD01C380CEE0 /* Overlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65BBDA8A479A1333F022B42B /* Overlay.swift */; };
 		120E1CA7BD6304CB9E534C2C /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD010A96C7656A60BEF67A73 /* HomeView.swift */; };
 		12F205D05EA56012D6961619 /* coach-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 31E6CA28ECE74F0A23D324D7 /* coach-bridge.js */; };
@@ -35,6 +36,7 @@
 		5984AF4BDE17811D0CB1D5B5 /* GPSFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6537A0C757DCF76B05CF0F21 /* GPSFix.swift */; };
 		5A4059C281ED770002C14D5D /* gen5-mwb.json in Resources */ = {isa = PBXBuildFile; fileRef = 593E0DBFDD24BD8213FAC4A1 /* gen5-mwb.json */; };
 		5C8143FF5D0EA272E30DAC63 /* EngineLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75014F43E7E2D0AA92BA8243 /* EngineLink.swift */; };
+		5EBA1AEA7263E83471ACA3BA /* RunTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C1A4EA5FB348B81CD140591 /* RunTable.swift */; };
 		65CF11DD287AB7A86A9EA2F4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E22EA95A0B10C42AAA04E6E /* Assets.xcassets */; };
 		66054C8D4BA747F4186583CD /* ClipFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04587B7051FC6AA9C6D13F66 /* ClipFetcher.swift */; };
 		67EBBAB333255824A6968745 /* MoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D37456D4B1D5321E4046A59 /* MoreView.swift */; };
@@ -97,6 +99,7 @@
 		37D1E309CE8A49ED7D4F6747 /* ModesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModesView.swift; sourceTree = "<group>"; };
 		49D21AB5B7A087A29E5EFF95 /* RunVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunVideo.swift; sourceTree = "<group>"; };
 		533300782DD3646E1345F668 /* OsmoWaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OsmoWaker.swift; sourceTree = "<group>"; };
+		589939F585EA39663D105150 /* RunFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunFiles.swift; sourceTree = "<group>"; };
 		593E0DBFDD24BD8213FAC4A1 /* gen5-mwb.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "gen5-mwb.json"; sourceTree = "<group>"; };
 		5E22EA95A0B10C42AAA04E6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5EB23A8CCC24881C03AAC185 /* VideoCoachSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoCoachSection.swift; sourceTree = "<group>"; };
@@ -104,6 +107,7 @@
 		625A3939934C07E954935687 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		6537A0C757DCF76B05CF0F21 /* GPSFix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPSFix.swift; sourceTree = "<group>"; };
 		65BBDA8A479A1333F022B42B /* Overlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Overlay.swift; sourceTree = "<group>"; };
+		6C1A4EA5FB348B81CD140591 /* RunTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunTable.swift; sourceTree = "<group>"; };
 		6CF696F0E49925FD44FD68A3 /* HeadUnitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadUnitView.swift; sourceTree = "<group>"; };
 		70FB61DA7D97D19C279D9CFE /* BLEApi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEApi.swift; sourceTree = "<group>"; };
 		746509327C772A8FAE43C223 /* PresetsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetsView.swift; sourceTree = "<group>"; };
@@ -168,6 +172,7 @@
 				533300782DD3646E1345F668 /* OsmoWaker.swift */,
 				CC9524F9DC29E4874B124912 /* OverlayExport.swift */,
 				9550618ECAF1E5AD84589DEA /* OverlayPainter.swift */,
+				589939F585EA39663D105150 /* RunFiles.swift */,
 				49D21AB5B7A087A29E5EFF95 /* RunVideo.swift */,
 				2BF9A5EED84EBE62270430EA /* TrackSession.swift */,
 				B747DFB43DDDDB4A11E8BEB8 /* TrackView.swift */,
@@ -196,6 +201,7 @@
 				C60ECBF5700C86ACF7C02768 /* PhoneHeat.swift */,
 				7825CFE709D4B32461709DC0 /* RunData.swift */,
 				D02246DAC5848C5977AB6D77 /* RunDetector.swift */,
+				6C1A4EA5FB348B81CD140591 /* RunTable.swift */,
 				0062AAC7FC89966B8CBB4D69 /* SampleDrive.swift */,
 				D0E412C1B66DC59465BEDC7A /* VideoAdvice.swift */,
 			);
@@ -381,6 +387,8 @@
 				EB0FEB0D8855671826719E04 /* RootView.swift in Sources */,
 				DF3C2F78D592187F4A92F44A /* RunData.swift in Sources */,
 				36FAA140052E6156E5797D81 /* RunDetector.swift in Sources */,
+				0E785A8AB01ABF39CB7DA13D /* RunFiles.swift in Sources */,
+				5EBA1AEA7263E83471ACA3BA /* RunTable.swift in Sources */,
 				28CC5A4548C37960BDE63CD8 /* RunVideo.swift in Sources */,
 				58CF978B56DBB61F9B96F67C /* SampleDrive.swift in Sources */,
 				89D43AA8BD0FF12CB3777B5B /* SessionMonitor.swift in Sources */,
