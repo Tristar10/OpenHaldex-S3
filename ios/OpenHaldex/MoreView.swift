@@ -9,6 +9,7 @@ struct MoreView: View {
     var body: some View {
         NavigationStack {
             ThemedList {
+                NavigationLink { TrackView(session: model.track) } label: { Label("Track", systemImage: "flag.checkered") }
                 NavigationLink { LoggerView() } label: { Label("Drive logger", systemImage: "record.circle") }
                 NavigationLink { PeaksView() } label: { Label("Session peaks", systemImage: "chart.line.uptrend.xyaxis") }
                 NavigationLink { AlertsView() } label: { Label("Alerts", systemImage: "exclamationmark.triangle") }
