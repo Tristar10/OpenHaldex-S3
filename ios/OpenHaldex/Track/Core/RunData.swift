@@ -88,12 +88,14 @@ struct SavedRun: Codable, Identifiable {
 
     /// How a run passed one cone of the walk.
     struct ConePass: Equatable {
-        /// The side of the car the cone is on, once the runs show it by more than the GPS error.
+        /// The side of the car the cone is on, once the runs show it by more than the GPS error, and until then as recorded.
         var side: ConeSide?
         /// Metres between the side of the car and the cone.
         var gap: Double?
         /// The same on the best run, if that is another one.
         var best: Double?
+        /// This run clearly had it on the other side than recorded.
+        var wrong = false
         /// How much farther out than on the best run.
         var wider: Double { gap.flatMap { g in best.map { g - $0 } } ?? 0 }
     }
@@ -104,11 +106,13 @@ struct SavedRun: Codable, Identifiable {
         return walk.marks.map { m in
             let all = counted.compactMap { $0.offset(to: m) }
             let mean = all.isEmpty ? 0 : all.reduce(0, +) / Double(all.count)
-            let side: ConeSide? = abs(mean) < max(halfCar, 1.5 * walk.accuracy) ? nil : mean > 0 ? .right : .left
+            func clear(_ off: Double) -> ConeSide? { abs(off) < max(halfCar, 1.5 * walk.accuracy) ? nil : off > 0 ? .right : .left }
+            let side = clear(mean) ?? m.kind?.side, mine = run.offset(to: m).flatMap(clear)
             func gap(_ r: SavedRun) -> Double? {
                 r.offset(to: m).map { max(0, (side == .right ? $0 : side == .left ? -$0 : abs($0)) - halfCar) }
             }
-            return ConePass(side: side, gap: gap(run), best: best.flatMap { $0.id == run.id ? nil : gap($0) })
+            return ConePass(side: side, gap: gap(run), best: best.flatMap { $0.id == run.id ? nil : gap($0) },
+                            wrong: m.kind?.side.map { s in mine.map { $0 != s } ?? false } ?? false)
         }
     }
 

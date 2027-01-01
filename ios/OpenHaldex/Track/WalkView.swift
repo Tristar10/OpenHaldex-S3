@@ -66,7 +66,7 @@ final class WalkSession: ObservableObject {
     }
 
     func atStart() { answer(fresh && walk.setStart()) { stage = .walking; inWall = false } }
-    func cone() { answer(fresh && walk.addMark()) { path = walk.path() } }
+    func cone(_ kind: ConeKind) { answer(fresh && walk.addMark(kind)) { path = walk.path() } }
     /// At the first cone of a wall, and again at its last one.
     func wall() { answer(fresh && walk.wallTap()) { inWall = walk.inWall; path = walk.path() } }
     func undoWall() { walk.removeWall(); inWall = false; path = walk.path() }
@@ -97,6 +97,7 @@ final class WalkSession: ObservableObject {
     }
 
     func note(_ i: Int, _ text: String) { walk.note(i, text); path = walk.path() }
+    func kind(_ i: Int, _ k: ConeKind) { walk.kind(i, k); path = walk.path() }
     func removeMark(_ i: Int) { walk.removeMark(i); path = walk.path() }
 }
 
@@ -124,7 +125,11 @@ struct WalkView: View {
                     big("I'm at the start", "flag") { walk.atStart() }
                 case .walking:
                     dragy
-                    big("Record cone \((walk.path?.marks.count ?? 0) + 1)", "cone") { walk.cone() }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Record cone \((walk.path?.marks.count ?? 0) + 1)").font(.headline)
+                        HStack(spacing: 8) { ForEach(ConeKind.allCases, id: \.self) { coneButton($0) } }
+                    }
+                    .padding(.vertical, 4)
                     if let n = walk.path?.marks.count, n > 0 {
                         if let s = walk.path?.spacings.last ?? nil {
                             HStack {
@@ -157,13 +162,19 @@ struct WalkView: View {
                         ForEach(Array(p.marks.enumerated()), id: \.element.id) { i, m in
                             HStack {
                                 Text("\(i + 1)").font(.callout.bold().monospacedDigit()).foregroundStyle(.orange).frame(width: 24)
+                                Menu {
+                                    ForEach(ConeKind.allCases, id: \.self) { k in Button(k.title) { walk.stage == .off ? session.setKind(m, k) : walk.kind(i, k) } }
+                                } label: {
+                                    Text(m.kind?.title ?? "Type").font(.callout.bold()).foregroundStyle(m.kind == nil ? Color.secondary : Theme.cyan).frame(width: 62, alignment: .leading)
+                                }
+                                .accessibilityLabel("Cone \(i + 1): \(m.kind?.title ?? "no type")")
                                 TextField("Note", text: Binding(get: { m.note }, set: { walk.stage == .off ? session.setNote(m, $0) : walk.note(i, $0) }))
                                 if let s = spacings[i] { SpacingText(spacing: s).font(.callout.monospacedDigit()) }
                             }
                             .swipeActions { if walk.stage != .off { Button("Delete", role: .destructive) { walk.removeMark(i) } } }
                         }
                     } header: { SectionTitle("Cones").textCase(nil) } footer: {
-                        Text("The distance is from the cone before, in a straight line. Tap a note and use the keyboard's microphone to say it.")
+                        Text("The distance is from the cone before, in a straight line. Left and right are the side of the car the cone has to be on. Tap the type to change it. Tap a note and use the keyboard's microphone to say it.")
                     }
                 }
             }
@@ -177,18 +188,31 @@ struct WalkView: View {
         switch walk.stage {
         case .off: return "Take the Dragy along. The screen stays on, and locking the phone is fine too."
         case .atStart: return "Stand between the start lights with the Dragy, then tap."
-        case .walking: return "Record every cone with a pointer and every slalom cone: set the Dragy on the standing cone and tap. The phone buzzes when it has it. For a row of cones that forms a wall, tap at its first and last cone and walk along it in between. At the finish, stand between the lights."
+        case .walking: return "Record every cone with a pointer and every slalom cone: set the Dragy on the standing cone and tap Left if it has to be on the left of the car, Right if on the right, or Slalom. The phone buzzes when it has it. For a row of cones that forms a wall, tap at its first and last cone and walk along it in between. At the finish, stand between the lights."
         }
     }
 
     private func big(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Group {
-                if icon == "cone" { Text(title) } else { Label(title, systemImage: icon) }
-            }
-            .font(.title2.bold()).frame(maxWidth: .infinity).padding(.vertical, 16)
+            Label(title, systemImage: icon).font(.title2.bold()).frame(maxWidth: .infinity).padding(.vertical, 16)
         }
         .foregroundStyle(Theme.cyan)
+    }
+
+    /// One tap records the cone and what it is.
+    private func coneButton(_ k: ConeKind) -> some View {
+        Button { walk.cone(k) } label: {
+            VStack(spacing: 6) {
+                Image(systemName: k == .left ? "arrow.left" : k == .right ? "arrow.right" : "arrow.left.arrow.right").font(.title.bold())
+                Text(k.title).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 18)
+            .background(Theme.blue.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+        }
+        // Or the list takes a tap anywhere in the row for all three.
+        .buttonStyle(.borderless)
+        .foregroundStyle(.white)
+        .accessibilityLabel(k.side == nil ? "Record slalom cone" : "Record cone on the \(k.title.lowercased())")
     }
 
     @ViewBuilder private var dragy: some View {
@@ -202,6 +226,10 @@ struct WalkView: View {
                 .foregroundStyle(walk.drift.map { $0 <= 0.05 ? Color.green : $0 <= 0.5 ? .yellow : .secondary } ?? Color.secondary)
         }
     }
+}
+
+extension ConeKind {
+    var title: String { rawValue.capitalized }
 }
 
 /// "58 ft, 4 ft tighter"

@@ -611,6 +611,11 @@ final class TrackSession: ObservableObject {
         message = nil
         saveCourse()
     }
+    func setKind(_ m: CourseMark, _ k: ConeKind) {
+        guard let i = course?.walk?.marks.firstIndex(where: { $0.id == m.id }) else { return }
+        course?.walk?.marks[i].kind = k
+        saveCourse()
+    }
     func setNote(_ m: CourseMark, _ text: String) {
         guard let i = course?.walk?.marks.firstIndex(where: { $0.id == m.id }) else { return }
         course?.walk?.marks[i].note = text

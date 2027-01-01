@@ -37,7 +37,9 @@ Nothing to press between runs. Add cones by hand.
 - **Drift** shows how far the position wandered in the last second: green up to 5 cm. It is saved
   with each cone, next to the accuracy the Dragy reports. Little drift isn't the same as accurate:
   the whole position can still be off by a few feet.
-- Each cone shows the distance from the one before. In a row of cones like a slalom, it says when
+- A cone has three buttons: **Left** and **Right** for the side of the car it has to be on, and **Slalom**. One tap records it. The type
+  can be changed in the list.
+- Each cone shows the distance from the one before. Between slalom cones, it says when
   the spacing gets 3 ft or more tighter or wider. Smaller changes are taken as GPS noise; 3 ft is
   a guess until there is data from a real Dragy.
 - Staging needs no tap: it is where the car stood with brake and gas held together (at least 5 bar and
@@ -55,8 +57,8 @@ Nothing to press between runs. Add cones by hand.
 - Distance to a cone is measured from the side of the car: the Dragy sits in the middle, and a TT
   is 1.83 m wide. GPS drifts by up to a few feet between the walk and the runs, so runs
   compare well with each other and less well with a tape measure.
-- The side a cone is passed on comes from the runs, once it is clearer than the GPS error. It isn't
-  known from the walk, because the Dragy is held over the cone.
+- The side a cone is passed on comes from the runs, once it is clearer than the GPS error, and until then from the
+  button. A run that clearly had a cone on the other side than recorded gets a warning.
 - After a run, the page lists up to three cones where it was more than 2 ft wider than the best run.
 
 ## Ideal line

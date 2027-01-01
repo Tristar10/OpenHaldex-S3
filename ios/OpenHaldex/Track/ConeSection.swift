@@ -9,12 +9,16 @@ struct ConeSection: View {
     @State private var passes: [SavedRun.ConePass] = []
     @State private var walls: [SavedRun.ConePass] = []
 
-    private struct Key: Equatable { let run: String, runs: [String], cones: [Double] }
+    private struct Key: Equatable { let run: String, runs: [String], cones: [CourseMark] }
 
     var body: some View {
         // Within 2 ft is GPS, not driving.
+        let wrong = passes.indices.filter { passes[$0].wrong }
         let wide = passes.indices.filter { passes[$0].wider > 0.6 }.sorted { passes[$0].wider > passes[$1].wider }.prefix(3)
         Section {
+            if !wrong.isEmpty {
+                Label("Passed on the other side than you recorded: cone \(wrong.map { "\($0 + 1)" }.joined(separator: ", "))", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.yellow)
+            }
             ForEach(wide, id: \.self) { ConeRow(number: $0 + 1, note: note($0), pass: passes[$0]) }
             ForEach(walls.indices, id: \.self) { ConeRow(number: $0 + 1, note: "Wall \($0 + 1), closest point", pass: walls[$0]) }
             if !walk.marks.isEmpty { NavigationLink("All \(walk.marks.count) cones") {
@@ -26,7 +30,7 @@ struct ConeSection: View {
                 .navigationTitle("Cones")
             } }
         } header: { SectionTitle(wide.isEmpty ? "Cones" : "Wider than your best run").textCase(nil) } footer: { footer }
-        .task(id: Key(run: run.id, runs: runs.map { "\($0.id)\($0.skip)" }, cones: walk.marks.map(\.id))) {
+        .task(id: Key(run: run.id, runs: runs.map { "\($0.id)\($0.skip)" }, cones: walk.marks)) {
             passes = SavedRun.conePasses(walk, run: run, runs: runs)
             walls = SavedRun.wallPasses(walk, run: run, runs: runs)
         }

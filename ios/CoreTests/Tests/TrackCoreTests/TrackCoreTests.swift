@@ -502,6 +502,36 @@ final class WalkTests: XCTestCase {
             print(String(format: "line %.0f m, off by %.1f, %d cuts: ", length(x, y), off, k.cuts.count) + name)
         }
     }
+    func testLeftRightAndSlalomCones() throws {
+        let f = SampleDrive.fixes(from: 0), deg = 6371000 * Double.pi / 180
+        var d = RunDetector(), p: Pass?
+        for x in f { if case .finished(let q)? = d.push(x) { p = q } }
+        let pass = try XCTUnwrap(p), c = try XCTUnwrap(CourseBuilder.guess(from: pass, id: "a")), cut = try XCTUnwrap(CourseBuilder.cut(pass, c))
+        let run = SavedRun(id: "r", day: "", courseId: "a", fixes: pass.fixes, car: [:], start: cut.start, finish: cut.finish)
+        // 2 m beside the car's line, and right under it.
+        func mark(_ sec: Double, right: Double, _ k: ConeKind?) throws -> CourseMark {
+            let g = try XCTUnwrap(pass.fixes.first { $0.time > cut.start + sec }), h = g.heading * .pi / 180
+            return CourseMark(lat: g.lat - right * sin(h) / deg, lon: g.lon + right * cos(h) / (deg * cos(g.lat * .pi / 180)), at: sec, kind: k)
+        }
+        let marks = [try mark(5, right: 2, .right), try mark(8, right: 2, .left), try mark(12, right: 0, .left), try mark(15, right: 0, .slalom), try mark(18, right: -2, nil)]
+        let w = WalkedPath(lat: [], lon: [], marks: marks, accuracy: 0.2)
+        let passes = SavedRun.conePasses(w, run: run, runs: [run])
+        XCTAssertEqual(passes.map(\.side), [.right, .right, .left, nil, .left])
+        XCTAssertEqual(passes.map(\.wrong), [false, true, false, false, false])
+
+        // Kept through a file, and old files without it still open.
+        XCTAssertEqual(try JSONDecoder().decode(CourseMark.self, from: JSONEncoder().encode(marks[0])), marks[0])
+        XCTAssertNil(try JSONDecoder().decode(CourseMark.self, from: Data(#"{"lat":1,"lon":2,"note":"","at":3}"#.utf8)).kind)
+
+        // An offset slalom isn't a straight row, and cones in a row that aren't a slalom have no rhythm.
+        func row(_ kinds: [ConeKind]) -> [Double?] {
+            WalkedPath(lat: [], lon: [], marks: kinds.enumerated().map { i, k in
+                CourseMark(lat: 30 + [0, 20, 40, 55][i] / deg, lon: -95 + (i % 2 == 0 ? 0 : 6) / (deg * cos(30 * .pi / 180)), at: Double(i), kind: k)
+            }, accuracy: 0.2).spacings.map { $0?.change.map { $0.rounded() } }
+        }
+        XCTAssertEqual(row([.slalom, .slalom, .slalom, .slalom]), [nil, nil, nil, -5])
+        XCTAssertEqual(row([.left, .slalom, .left, .right]), [nil, nil, nil, nil])
+    }
     func testHairpinsStay() {
         // Out 30 m, around a cone with 5.5 m radius, back 30 m, around another, out again.
         var line = (0...30).map { (0.0, Double($0)) }

@@ -13,7 +13,15 @@ struct CourseMark: Codable, Equatable, Identifiable {
     var drift: Double?
     /// The side of the car the cone was on in the runs, once they show it.
     var side: ConeSide?
+    /// What it was recorded as. nil in courses saved before there was a choice.
+    var kind: ConeKind?
     var id: Double { at }
+}
+
+/// The side of the car a cone has to be on, or one of a slalom.
+enum ConeKind: String, Codable, CaseIterable {
+    case left, slalom, right
+    var side: ConeSide? { self == .left ? .left : self == .right ? .right : nil }
 }
 
 /// A row of cones the car must not cross, recorded by walking along it: a point about every metre.
@@ -63,7 +71,9 @@ struct WalkedPath: Codable, Equatable {
             guard i > 0 else { out.append(nil); continue }
             let d = CourseWalk.metres(marks[i - 1].lat, marks[i - 1].lon, marks[i].lat, marks[i].lon)
             var s = Spacing(metres: d.far)
-            let row = i > 1 && abs((d.heading - heading).remainder(dividingBy: 360)) < 25
+            // Recorded as a slalom, or in a straight row when nobody said.
+            let slalom = marks[i].kind == .slalom && marks[i - 1].kind == .slalom
+            let row = i > 1 && (marks[i].kind == nil ? abs((d.heading - heading).remainder(dividingBy: 360)) < 25 : slalom && marks[i - 2].kind == .slalom)
             if row, let r = reference, (6...40).contains(d.far), (0.5...2).contains(d.far / r) {
                 // Against the last spacing that counted, so a slow squeeze shows up too.
                 if abs(d.far - r) >= Self.spacingChange { s.change = d.far - r; reference = d.far }
@@ -92,7 +102,7 @@ struct CourseWalk {
     private(set) var fixes: [GPSFix] = []
     private(set) var start: GPSFix?
     private var startCount = 0
-    private(set) var marks: [(count: Int, spot: GPSFix, drift: Double?, note: String)] = []
+    private(set) var marks: [(count: Int, spot: GPSFix, drift: Double?, note: String, kind: ConeKind?)] = []
     /// Walls by the fixes between their two taps. The last one has no end while it is being walked.
     private(set) var walls: [(from: Int, to: Int?)] = []
     var inWall: Bool { walls.last.map { $0.to == nil } ?? false }
@@ -132,9 +142,9 @@ struct CourseWalk {
         walls = []
         return true
     }
-    mutating func addMark() -> Bool {
+    mutating func addMark(_ kind: ConeKind? = nil) -> Bool {
         guard start != nil, let s = fixes.last else { return false }
-        marks.append((fixes.count, s, drift, ""))
+        marks.append((fixes.count, s, drift, "", kind))
         return true
     }
     /// At the first cone of the wall, and again at its last one.
@@ -145,6 +155,7 @@ struct CourseWalk {
     }
     mutating func removeWall() { _ = walls.popLast() }
     mutating func note(_ i: Int, _ text: String) { if marks.indices.contains(i) { marks[i].note = text } }
+    mutating func kind(_ i: Int, _ k: ConeKind) { if marks.indices.contains(i) { marks[i].kind = k } }
     mutating func removeMark(_ i: Int) { if marks.indices.contains(i) { marks.remove(at: i) } }
 
     /// The line of the course up to now, without the way to a cone or a wall and back (WalkLine). Averaged over 2 s,
@@ -177,7 +188,7 @@ struct CourseWalk {
             var at = along[fixAt.lastIndex { $0 <= m.count } ?? 0]
             // Two cones from one spot still are two cones.
             while out.marks.contains(where: { $0.at == at }) { at += 0.01 }
-            out.marks.append(CourseMark(lat: m.spot.lat, lon: m.spot.lon, note: m.note, at: at, hAcc: m.spot.hAcc, drift: m.drift))
+            out.marks.append(CourseMark(lat: m.spot.lat, lon: m.spot.lon, note: m.note, at: at, hAcc: m.spot.hAcc, drift: m.drift, kind: m.kind))
         }
         let done = walls.compactMap { w -> ConeWall? in
             let from = max(w.from, startCount - 1), to = w.to ?? fixes.count - 1
