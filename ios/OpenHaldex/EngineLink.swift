@@ -59,6 +59,8 @@ final class EngineLink: NSObject, ObservableObject {
     private var peripheral: CBPeripheral?
     private var rx: CBCharacteristic?
     private let pipe = BLEJsonPipe()
+    private var attempt = 0
+    private static let connectPatience: UInt64 = 10
 
     // MARK: JSON API
 
@@ -117,6 +119,21 @@ final class EngineLink: NSObject, ObservableObject {
         p.delegate = self
         state = .connecting
         central.connect(p)
+        watchConnecting(p)
+    }
+
+    /// iOS never gives up on a connection, and nothing else notices a setup that
+    /// stops halfway. Not fully up in time: drop it and search again.
+    private func watchConnecting(_ p: CBPeripheral) {
+        attempt += 1
+        let mine = attempt
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.connectPatience * 1_000_000_000)
+            guard let self, self.attempt == mine, self.peripheral === p else { return }
+            // Firmware before v0.1.3 has no API (rx stays nil) and is fine without.
+            let up = self.state == .ready && self.status != nil && (self.rx == nil || self.apiReady)
+            if !up { self.reconnect() }
+        }
     }
 
     private func lost() {
@@ -163,12 +180,18 @@ extension EngineLink: CBCentralManagerDelegate {
 
     nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral,
                                     error: Error?) {
-        Task { @MainActor in self.lost() }
+        Task { @MainActor in
+            if let p = self.peripheral, p !== peripheral { return }  // a newer link
+            self.lost()
+        }
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
                                     error: Error?) {
-        Task { @MainActor in self.lost() }
+        Task { @MainActor in
+            if let p = self.peripheral, p !== peripheral { return }  // a newer link
+            self.lost()
+        }
     }
 }
 
