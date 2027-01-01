@@ -47,7 +47,7 @@ struct TrackView: View {
             }
             if !session.active, !session.example {
                 Section {
-                    NavigationLink("Logs") { LogsView() }
+                    NavigationLink("Logs") { TrackLogsView() }
                     NavigationLink("Test the Dragy and the Osmo") { ConnectionTestView(session: session) }
                 }
             }

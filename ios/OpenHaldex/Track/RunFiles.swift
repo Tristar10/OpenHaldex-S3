@@ -79,7 +79,7 @@ enum RunFiles {
 }
 
 /// Every day with its logs, to share one as a zip.
-struct LogsView: View {
+struct TrackLogsView: View {
     @State private var days: [RunFiles.Day]?
 
     var body: some View {
