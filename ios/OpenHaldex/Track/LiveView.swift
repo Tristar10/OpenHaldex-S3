@@ -34,7 +34,9 @@ final class LiveFeed: ObservableObject {
     func push(_ f: GPSFix, _ d: RunDetector, _ e: RunDetector.Event?) {
         heard = Date()
         let was = live.phase
+        let missed = live.miss
         live.push(f, d, e)
+        if !demo, !Self.same(was, live.phase) || live.miss != nil && live.miss != missed { LinkLog.shared.add("run", "\(live.phase)" + (live.miss.map { ", \($0)" } ?? "")) }
         guard e != nil || f.time - sent >= 0.095 || f.time < sent || !Self.same(was, live.phase) else { return }
         sent = f.time
         // A session gets this when the run is saved.
@@ -196,11 +198,11 @@ struct LiveView: View {
                 HStack(spacing: 10) {
                     if session.autoCamera, camera.recording { light("Osmo REC", .red) }
                     if gpsGood { light("GPS", .green) }
-                    if session.carRate > 0 { light("Car", .green) }
+                    if session.haldexData { light("Car", .green) }
                 }
                 if !session.autoCamera { light("Osmo off", .gray) } else if !camera.recording { warning("Osmo NOT filming") }
                 if !gpsGood { warning(gpsText) }
-                if session.carRate == 0 { warning("No car data") }
+                if session.carRate == 0 { warning("No car data") } else if !session.haldexData { warning("No brake or steering data") }
             }
         }
     }
@@ -383,7 +385,7 @@ struct LiveView: View {
                 receiver("Example", "no real data", nil, .yellow)
             } else {
                 receiver("GPS", gpsText, gps.battery.map { "Dragy \($0)%" }, gpsGood ? .green : .yellow)
-                receiver("Car", session.carRate > 0 ? "OK" : session.carConnected ? "No data" : "Not connected", nil, session.carRate > 0 ? .green : .yellow)
+                receiver("Car", session.haldexData ? "OK" : session.carRate > 0 ? "No OpenHaldex" : session.carConnected ? "No data" : "Not connected", nil, session.haldexData ? .green : .yellow)
                 receiver("Osmo", osmoText, camera.status.map { "\($0.battery)%" }, osmoColor)
             }
         }

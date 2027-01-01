@@ -390,6 +390,17 @@ final class LiveRunTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(began, "\(past)"), 110, accuracy: 1.6, "\(past)")
         }
     }
+    func testEventsReachTheSessionButRawMessagesDoNot() {
+        final class Box: @unchecked Sendable { var got: [String] = [] }
+        let log = LinkLog(), box = Box()
+        log.forward { _, text in box.got.append(text) }
+        log.add("run", "ready")
+        log.message("remote", set: 1, id: 2, [1, 2])
+        log.forward(nil)
+        log.add("run", "later")
+        XCTAssertEqual(box.got, ["run: ready"])
+        XCTAssertTrue(log.text.contains("<- 01/02 0102") && log.text.contains("later"))
+    }
     func testNoPositionIsSaid() throws {
         let (c, _) = try course()
         var f = SampleDrive.fixes(from: 0)[0]
@@ -1023,9 +1034,18 @@ final class RealDayTests: XCTestCase {
             }
         }
         for f in files where f.hasPrefix("log_") {
-            var d = RunDetector(course: course), live = LiveRun(), last: LiveRun.Phase?, t0: Double?
+            var d = RunDetector(course: course), live = LiveRun(), last: LiveRun.Phase?, t0: Double?, car: [String: SavedRun.Car] = [:]
             print(f)
-            for l in try String(contentsOfFile: "\(dir)/\(f)", encoding: .utf8).split(separator: "\n") where l.hasPrefix("G,") {
+            for l in try String(contentsOfFile: "\(dir)/\(f)", encoding: .utf8).split(separator: "\n") {
+                if l.hasPrefix("C,") {
+                    let v = l.split(separator: ",")
+                    for kv in v.dropFirst(3) {
+                        let p = kv.split(separator: "=")
+                        car[String(p[0]), default: .init()].t.append(Double(v[1])!)
+                        car[String(p[0])]!.v.append(Double(p[1])!)
+                    }
+                }
+                guard l.hasPrefix("G,") else { continue }
                 let v = l.dropFirst(2).split(separator: ",").compactMap { Double($0) }
                 guard v.count == 8 else { continue }
                 let x = GPSFix(time: v[0], lat: v[1], lon: v[2], speed: v[3], heading: v[4], hAcc: v[5], sats: Int(v[6]), good: v[7] == 1)
@@ -1035,7 +1055,12 @@ final class RealDayTests: XCTestCase {
                 var p = live.phase
                 if case .toStart = p { p = .toStart(0) }
                 if p != last { print(String(format: "  %5.1f s, run time %.2f: ", x.time - t0!, live.time) + "\(p) \(live.miss.map { "\($0)" } ?? "")"); last = p }
-                if case .finished(let pass)? = e, let c = CourseBuilder.cut(pass, course) { print(String(format: "  time %.3f", c.finish - c.start)) }
+                if case .finished(let pass)? = e, let c = CourseBuilder.cut(pass, course) {
+                    print(String(format: "  time %.3f", c.finish - c.start))
+                    // Car data up to here. The run as the app would have saved it.
+                    let run = SavedRun(id: "r\(Int(c.start * 1000))", day: "", courseId: course.id, fixes: pass.fixes, car: car, start: c.start, finish: c.finish)
+                    if let out = env["TRACK_OUT"] { try run.raceChronoCSV().write(toFile: "\(out)/\(run.id).csv", atomically: true, encoding: .utf8) }
+                }
             }
         }
     }

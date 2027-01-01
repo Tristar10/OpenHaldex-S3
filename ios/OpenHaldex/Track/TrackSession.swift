@@ -22,6 +22,9 @@ final class TrackSession: ObservableObject {
     @Published private(set) var example = false
     @Published private(set) var carRate = 0
     @Published private(set) var carConnected = false
+    /// TT-Engine passes on OpenHaldex's packets: brake, steering, wheel speeds, pedal. Without them a run has only engine data.
+    @Published private(set) var haldexData = false
+    private var carSays = ""
     @AppStorage("trackAutoCamera") var autoCamera = true
     /// Since when the car stands still.
     private var standing: Double?
@@ -126,6 +129,11 @@ final class TrackSession: ObservableObject {
         cameraStop = nil
         openRaw()
         newest = nil
+        carSays = ""
+        // Everything that happens goes into the session's log, so that it can say later why something is missing.
+        LinkLog.shared.forward { [weak self] t, text in Task { @MainActor in self?.note(t, text) } }
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        LinkLog.shared.add("session", "start, app \(v), course \(course?.id ?? "none"), \(runs.count) runs, camera \(autoCamera ? "on" : "off")")
         // Asleep since an earlier session.
         wantAwake = camera.asleep
         gps.start()
@@ -158,6 +166,8 @@ final class TrackSession: ObservableObject {
         if cameraByUs { camera.record(false); cameraByUs = false }
         engine?.setFastData(false)
         gps.stop()
+        note(Date().timeIntervalSince1970, "session: end")
+        LinkLog.shared.forward(nil)
         // Leave the camera a moment to get the stop command.
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -182,7 +192,7 @@ final class TrackSession: ObservableObject {
     /// Dark when nobody has touched it for a while, but never while the sign says whether the camera records.
     private func rest() {
         let now = PhoneHeat(rawValue: ProcessInfo.processInfo.thermalState.rawValue) ?? .cool
-        if heat != now { heat = now }
+        if heat != now { heat = now; LinkLog.shared.add("phone", "\(now)") }
         let power = [.charging, .full].contains(UIDevice.current.batteryState)
         if charging != power { charging = power }
         if filming, !onCourse { touched() }
@@ -208,6 +218,7 @@ final class TrackSession: ObservableObject {
         carRate = carCount
         carConnected = engine?.state == .ready
         carCount = 0
+        sayCar()
         flushRaw()
         live.tick()
         // RaceChrono clears the board's list when it connects; ask again for what went missing.
@@ -219,6 +230,22 @@ final class TrackSession: ObservableObject {
         if cameraSilent >= 6 { cameraByUs = false; cameraSilent = 0 }
         rest()
         restCamera()
+    }
+
+    /// Which car data comes in, when that changes.
+    private func sayCar() {
+        let now = Date().timeIntervalSince1970
+        func fresh(_ p: UInt32) -> Bool { now - (carSeen[p] ?? 0) < 3 }
+        let haldex = fresh(0xFFFF0001)
+        if haldexData != haldex { haldexData = haldex }
+        let says = !carConnected ? "TT-Engine not connected" : haldex ? "data from TT-Engine and OpenHaldex"
+            : fresh(0xFFFF0005) ? "engine data only, nothing from OpenHaldex" : "TT-Engine connected, no data"
+        if says != carSays { carSays = says; LinkLog.shared.add("car", says) }
+    }
+    /// An event line: E, time on the GPS clock, what happened.
+    private func note(_ t: Double, _ text: String) {
+        guard raw != nil else { return }
+        rawBuffer += String(format: "E,%.3f,", sync.gpsTime(arrival: t) ?? t) + text.replacingOccurrences(of: "\n", with: " ") + "\n"
     }
 
     /// Sleep after a run's clips are here, awake again as soon as the car moves. Only with a way to
@@ -553,6 +580,7 @@ final class TrackSession: ObservableObject {
         cuesGiven = []
         runs.append(run)
         live.result(run)
+        LinkLog.shared.add("run", String(format: "saved %@, %.3f s", run.id, run.time))
         touched()
         readUntil = Date().addingTimeInterval(PhoneHeat.readAfterRun)
         scout = nil

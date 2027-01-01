@@ -49,6 +49,25 @@ enum RunFiles {
             queue.async { done.resume(with: Result { try zipNow(day) }) }
         }
     }
+    private static let about = """
+    What is in this folder
+
+    r<number>.csv        One timed run, 25 rows a second: position, speed, g, and every channel the car sent.
+    runs.csv             One line per run: time, cones, top speed, peak g, temperatures, launch, video name.
+                         These two exist only if a run got a time. Without them, look in the log for why.
+    r<number>.json       The same run as the app keeps it.
+    course.json          Start and finish line, the walked line, every cone with its side of the car (recorded: left or
+                         right) and every cone wall. course_<id>.json is an earlier course of that day.
+    walk_course_<id>.json  Every position of the course walk.
+    log_<time>.txt       A whole session, also when no run started. Times are seconds since 1970, GPS clock.
+        G  time, latitude, longitude, speed m/s, heading, accuracy m, satellites, 1 = valid position
+        C  time, packet, values. Packets 1 to 4 come from OpenHaldex (speed, rpm, pedal, lock, steering, brake, gear,
+           ABS, ESP, wheel speeds, temperatures), 5 and 6 from TT-Engine (torque, boost, ignition timing, knock).
+        E  time, what happened: receivers connecting, runs starting, ending or not counted, the Osmo, downloads
+
+    Videos are not in here. Share those from the run.
+    """
+
     private static func zipNow(_ day: String) throws -> URL {
         let files = FileManager.default, from = root.appendingPathComponent(day, isDirectory: true)
         // Runs saved before there were CSVs.
@@ -66,6 +85,7 @@ enum RunFiles {
         for u in try files.contentsOfDirectory(at: from, includingPropertiesForKeys: nil) where ["csv", "json", "txt"].contains(u.pathExtension) {
             try files.copyItem(at: u, to: pack.appendingPathComponent(u.lastPathComponent))
         }
+        try? about.write(to: pack.appendingPathComponent("READ ME.txt"), atomically: true, encoding: .utf8)
         let out = work.appendingPathComponent("Track \(day).zip")
         var refused: NSError?, failed: Error?
         // iOS zips a folder that is read "for uploading". Its zip is gone after the block.

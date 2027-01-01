@@ -212,6 +212,8 @@ position from the walk, `log_<time>.txt` with everything received, in case a run
 is missed. `r<ms>.csv` is written with every saved run, and `runs.csv` has one line per run of that day: time, cones,
 top speed, peak g, temperatures, launch, video name. `r<ms>.mp4` is the run's 720p video, `r<ms>_full.mp4` the camera's own file.
 
+- `log_<time>.txt` has a line per position (`G`), car packet (`C`) and event (`E`): receivers connecting, where the car data comes from,
+  why a run started, ended or didn't count, what the Osmo did. The zip has a READ ME with all of this.
 - The CSV has RaceChrono's v3 layout, 25 rows a second, with every channel the car sent (`Core/RunTable.swift`). Rows
   before the start line (up to 20 s, so with the launch) and after the finish have no lap number. An empty cell
   means no data at that moment.
