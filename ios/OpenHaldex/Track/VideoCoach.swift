@@ -40,9 +40,9 @@ enum VideoCoach {
     }
 
     /// One file with the question, the numbers and the pictures, to share with the Claude app.
-    static func file(_ report: CoachReport, run: String, cones: Int, clips: [String: Clip], name: String) async throws -> URL {
+    static func file(_ report: CoachReport, run: String, cones: Int, course: [VideoCoachRequest.Cone], clips: [String: Clip], name: String) async throws -> URL {
         let looks = try await pictures(report, run: run, clips: clips).filter { !$0.jpegs.isEmpty }
-        let text = try VideoCoachRequest.page(facts: VideoCoachRequest.facts(report, cones: cones))
+        let text = try VideoCoachRequest.page(facts: VideoCoachRequest.facts(report, cones: cones, course: course))
         let page = CGRect(x: 0, y: 0, width: 1400, height: 880), edge = 20.0
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("claude", isDirectory: true)
         try? FileManager.default.removeItem(at: folder)
@@ -75,11 +75,11 @@ enum VideoCoach {
         return out
     }
 
-    static func ask(_ report: CoachReport, run: String, cones: Int, clips: [String: Clip], key: String) async throws -> VideoAdvice {
+    static func ask(_ report: CoachReport, run: String, cones: Int, course: [VideoCoachRequest.Cone], clips: [String: Clip], key: String) async throws -> VideoAdvice {
         let pictures = try await pictures(report, run: run, clips: clips)
         var q = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
         q.httpMethod = "POST"
-        q.httpBody = try VideoCoachRequest.body(facts: VideoCoachRequest.facts(report, cones: cones), pictures: pictures)
+        q.httpBody = try VideoCoachRequest.body(facts: VideoCoachRequest.facts(report, cones: cones, course: course), pictures: pictures)
         q.setValue("application/json", forHTTPHeaderField: "content-type")
         q.setValue(key, forHTTPHeaderField: "x-api-key")
         q.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")

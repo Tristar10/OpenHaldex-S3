@@ -502,35 +502,36 @@ final class WalkTests: XCTestCase {
             print(String(format: "line %.0f m, off by %.1f, %d cuts: ", length(x, y), off, k.cuts.count) + name)
         }
     }
-    func testLeftRightAndSlalomCones() throws {
+    func testLeftAndRightCones() throws {
         let f = SampleDrive.fixes(from: 0), deg = 6371000 * Double.pi / 180
         var d = RunDetector(), p: Pass?
         for x in f { if case .finished(let q)? = d.push(x) { p = q } }
         let pass = try XCTUnwrap(p), c = try XCTUnwrap(CourseBuilder.guess(from: pass, id: "a")), cut = try XCTUnwrap(CourseBuilder.cut(pass, c))
         let run = SavedRun(id: "r", day: "", courseId: "a", fixes: pass.fixes, car: [:], start: cut.start, finish: cut.finish)
         // 2 m beside the car's line, and right under it.
-        func mark(_ sec: Double, right: Double, _ k: ConeKind?) throws -> CourseMark {
+        func mark(_ sec: Double, right: Double, _ k: ConeSide?) throws -> CourseMark {
             let g = try XCTUnwrap(pass.fixes.first { $0.time > cut.start + sec }), h = g.heading * .pi / 180
-            return CourseMark(lat: g.lat - right * sin(h) / deg, lon: g.lon + right * cos(h) / (deg * cos(g.lat * .pi / 180)), at: sec, kind: k)
+            return CourseMark(lat: g.lat - right * sin(h) / deg, lon: g.lon + right * cos(h) / (deg * cos(g.lat * .pi / 180)), at: sec, recorded: k)
         }
-        let marks = [try mark(5, right: 2, .right), try mark(8, right: 2, .left), try mark(12, right: 0, .left), try mark(15, right: 0, .slalom), try mark(18, right: -2, nil)]
+        let marks = [try mark(5, right: 2, .right), try mark(8, right: 2, .left), try mark(12, right: 0, .left), try mark(15, right: 0, nil), try mark(18, right: -2, nil)]
         let w = WalkedPath(lat: [], lon: [], marks: marks, accuracy: 0.2)
         let passes = SavedRun.conePasses(w, run: run, runs: [run])
-        XCTAssertEqual(passes.map(\.side), [.right, .right, .left, nil, .left])
+        XCTAssertEqual(passes.map(\.side), [.right, .left, .left, nil, .left])
         XCTAssertEqual(passes.map(\.wrong), [false, true, false, false, false])
+
+        // What the coach is told.
+        let sections = (0...3).map { CoachReport.Section(n: $0 + 1, turn: "left", loss: nil, slowest: nil, bestSlowest: nil, isBest: false, x: 0, y: 0, from: 0, to: 1, at: Double($0) * 7, bestRun: nil, bestAt: nil, mid: nil, end: Double($0) * 7 + 7, bestMid: nil, bestEnd: nil) }
+        let told = VideoCoachRequest.cones(w, run: run, runs: [run], sections: sections)
+        XCTAssertEqual(told.map(\.name), (1...5).map { "cone \($0)" })
+        XCTAssertEqual(told.map(\.corner), [1, 2, 2, 3, 3])
+        XCTAssertEqual(told.map(\.side), [.right, .left, .left, nil, .left])
+        let page = try VideoCoachRequest.page(facts: VideoCoachRequest.facts(CoachReport(time: 40), cones: 0, course: told))
+        XCTAssertTrue(page.contains(#""side":"right""#) && page.contains(#""wrongSide":true"#) && page.contains("rule of the course"))
+        XCTAssertFalse(page.contains("29.7") || page.contains("95.4"))
 
         // Kept through a file, and old files without it still open.
         XCTAssertEqual(try JSONDecoder().decode(CourseMark.self, from: JSONEncoder().encode(marks[0])), marks[0])
-        XCTAssertNil(try JSONDecoder().decode(CourseMark.self, from: Data(#"{"lat":1,"lon":2,"note":"","at":3}"#.utf8)).kind)
-
-        // An offset slalom isn't a straight row, and cones in a row that aren't a slalom have no rhythm.
-        func row(_ kinds: [ConeKind]) -> [Double?] {
-            WalkedPath(lat: [], lon: [], marks: kinds.enumerated().map { i, k in
-                CourseMark(lat: 30 + [0, 20, 40, 55][i] / deg, lon: -95 + (i % 2 == 0 ? 0 : 6) / (deg * cos(30 * .pi / 180)), at: Double(i), kind: k)
-            }, accuracy: 0.2).spacings.map { $0?.change.map { $0.rounded() } }
-        }
-        XCTAssertEqual(row([.slalom, .slalom, .slalom, .slalom]), [nil, nil, nil, -5])
-        XCTAssertEqual(row([.left, .slalom, .left, .right]), [nil, nil, nil, nil])
+        XCTAssertNil(try JSONDecoder().decode(CourseMark.self, from: Data(#"{"lat":1,"lon":2,"note":"","at":3}"#.utf8)).recorded)
     }
     func testHairpinsStay() {
         // Out 30 m, around a cone with 5.5 m radius, back 30 m, around another, out again.

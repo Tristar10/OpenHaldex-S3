@@ -66,7 +66,7 @@ final class WalkSession: ObservableObject {
     }
 
     func atStart() { answer(fresh && walk.setStart()) { stage = .walking; inWall = false } }
-    func cone(_ kind: ConeKind) { answer(fresh && walk.addMark(kind)) { path = walk.path() } }
+    func cone(_ side: ConeSide) { answer(fresh && walk.addMark(side)) { path = walk.path() } }
     /// At the first cone of a wall, and again at its last one.
     func wall() { answer(fresh && walk.wallTap()) { inWall = walk.inWall; path = walk.path() } }
     func undoWall() { walk.removeWall(); inWall = false; path = walk.path() }
@@ -97,7 +97,7 @@ final class WalkSession: ObservableObject {
     }
 
     func note(_ i: Int, _ text: String) { walk.note(i, text); path = walk.path() }
-    func kind(_ i: Int, _ k: ConeKind) { walk.kind(i, k); path = walk.path() }
+    func side(_ i: Int, _ s: ConeSide) { walk.side(i, s); path = walk.path() }
     func removeMark(_ i: Int) { walk.removeMark(i); path = walk.path() }
 }
 
@@ -127,7 +127,7 @@ struct WalkView: View {
                     dragy
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Record cone \((walk.path?.marks.count ?? 0) + 1)").font(.headline)
-                        HStack(spacing: 8) { ForEach(ConeKind.allCases, id: \.self) { coneButton($0) } }
+                        HStack(spacing: 8) { ForEach(ConeSide.allCases, id: \.self) { coneButton($0) } }
                     }
                     .padding(.vertical, 4)
                     if let n = walk.path?.marks.count, n > 0 {
@@ -163,18 +163,18 @@ struct WalkView: View {
                             HStack {
                                 Text("\(i + 1)").font(.callout.bold().monospacedDigit()).foregroundStyle(.orange).frame(width: 24)
                                 Menu {
-                                    ForEach(ConeKind.allCases, id: \.self) { k in Button(k.title) { walk.stage == .off ? session.setKind(m, k) : walk.kind(i, k) } }
+                                    ForEach(ConeSide.allCases, id: \.self) { k in Button(k.title) { walk.stage == .off ? session.setSide(m, k) : walk.side(i, k) } }
                                 } label: {
-                                    Text(m.kind?.title ?? "Type").font(.callout.bold()).foregroundStyle(m.kind == nil ? Color.secondary : Theme.cyan).frame(width: 62, alignment: .leading)
+                                    Text(m.recorded?.title ?? "Side").font(.callout.bold()).foregroundStyle(m.recorded == nil ? Color.secondary : Theme.cyan).frame(width: 48, alignment: .leading)
                                 }
-                                .accessibilityLabel("Cone \(i + 1): \(m.kind?.title ?? "no type")")
+                                .accessibilityLabel("Cone \(i + 1): \(m.recorded?.title ?? "no side")")
                                 TextField("Note", text: Binding(get: { m.note }, set: { walk.stage == .off ? session.setNote(m, $0) : walk.note(i, $0) }))
                                 if let s = spacings[i] { SpacingText(spacing: s).font(.callout.monospacedDigit()) }
                             }
                             .swipeActions { if walk.stage != .off { Button("Delete", role: .destructive) { walk.removeMark(i) } } }
                         }
                     } header: { SectionTitle("Cones").textCase(nil) } footer: {
-                        Text("The distance is from the cone before, in a straight line. Left and right are the side of the car the cone has to be on. Tap the type to change it. Tap a note and use the keyboard's microphone to say it.")
+                        Text("The distance is from the cone before, in a straight line. Left and right are the side of the car the cone has to be on. Tap it to change it. Tap a note and use the keyboard's microphone to say it.")
                     }
                 }
             }
@@ -188,7 +188,7 @@ struct WalkView: View {
         switch walk.stage {
         case .off: return "Take the Dragy along. The screen stays on, and locking the phone is fine too."
         case .atStart: return "Stand between the start lights with the Dragy, then tap."
-        case .walking: return "Record every cone with a pointer and every slalom cone: set the Dragy on the standing cone and tap Left if it has to be on the left of the car, Right if on the right, or Slalom. The phone buzzes when it has it. For a row of cones that forms a wall, tap at its first and last cone and walk along it in between. At the finish, stand between the lights."
+        case .walking: return "Record every cone with a pointer and every slalom cone: set the Dragy on the standing cone and tap the side of the car it has to be on, also in a slalom. The phone buzzes when it has it. For a row of cones that forms a wall, tap at its first and last cone and walk along it in between. At the finish, stand between the lights."
         }
     }
 
@@ -199,20 +199,20 @@ struct WalkView: View {
         .foregroundStyle(Theme.cyan)
     }
 
-    /// One tap records the cone and what it is.
-    private func coneButton(_ k: ConeKind) -> some View {
+    /// One tap records the cone and its side.
+    private func coneButton(_ k: ConeSide) -> some View {
         Button { walk.cone(k) } label: {
             VStack(spacing: 6) {
-                Image(systemName: k == .left ? "arrow.left" : k == .right ? "arrow.right" : "arrow.left.arrow.right").font(.title.bold())
+                Image(systemName: k == .left ? "arrow.left" : "arrow.right").font(.title.bold())
                 Text(k.title).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 18)
             .background(Theme.blue.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
         }
-        // Or the list takes a tap anywhere in the row for all three.
+        // Or the list takes a tap anywhere in the row for both.
         .buttonStyle(.borderless)
         .foregroundStyle(.white)
-        .accessibilityLabel(k.side == nil ? "Record slalom cone" : "Record cone on the \(k.title.lowercased())")
+        .accessibilityLabel("Record cone on the \(k.title.lowercased())")
     }
 
     @ViewBuilder private var dragy: some View {
@@ -228,7 +228,7 @@ struct WalkView: View {
     }
 }
 
-extension ConeKind {
+extension ConeSide {
     var title: String { rawValue.capitalized }
 }
 

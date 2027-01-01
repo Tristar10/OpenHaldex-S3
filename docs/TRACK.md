@@ -37,9 +37,9 @@ Nothing to press between runs. Add cones by hand.
 - **Drift** shows how far the position wandered in the last second: green up to 5 cm. It is saved
   with each cone, next to the accuracy the Dragy reports. Little drift isn't the same as accurate:
   the whole position can still be off by a few feet.
-- A cone has three buttons: **Left** and **Right** for the side of the car it has to be on, and **Slalom**. One tap records it. The type
+- A cone has two buttons, **Left** and **Right**, for the side of the car it has to be on, also in a slalom. One tap records it. The side
   can be changed in the list.
-- Each cone shows the distance from the one before. Between slalom cones, it says when
+- Each cone shows the distance from the one before. In a row of cones like a slalom, it says when
   the spacing gets 3 ft or more tighter or wider. Smaller changes are taken as GPS noise; 3 ft is
   a guess until there is data from a real Dragy.
 - Staging needs no tap: it is where the car stood with brake and gas held together (at least 5 bar and
@@ -57,8 +57,8 @@ Nothing to press between runs. Add cones by hand.
 - Distance to a cone is measured from the side of the car: the Dragy sits in the middle, and a TT
   is 1.83 m wide. GPS drifts by up to a few feet between the walk and the runs, so runs
   compare well with each other and less well with a tape measure.
-- The side a cone is passed on comes from the runs, once it is clearer than the GPS error, and until then from the
-  button. A run that clearly had a cone on the other side than recorded gets a warning.
+- The side a cone is on is the one you recorded. Without one it comes from the runs, once it is clearer than the GPS error. The
+  ideal line, the cone list and Claude use it. A run that clearly had a cone on the other side than recorded gets a warning.
 - After a run, the page lists up to three cones where it was more than 2 ft wider than the best run.
 
 ## Ideal line
@@ -159,7 +159,9 @@ clip from the phone, never from the camera. The log it can share has every messa
 
 - Asks Claude about up to 24 pictures from the 720p videos: the three corners that lost the most time, four pictures
   each, next to the fastest go at that corner if that run has a video. The first run on a course shows its four
-  slowest corners. The run's numbers and the phone's own advice go along, but no position.
+  slowest corners. The run's numbers and the phone's own advice go along, but no position. So do the recorded
+  cones and walls: the side of the car each is on, the corner it belongs to, and how close this run and the best one came. Claude is told that a
+  recorded side is a rule of the course.
 - **With an API key** it happens by itself once a new run's video is on the phone, and the advice is saved with the run.
   Model `claude-opus-5-6`, answer as JSON, about $0.20 to 0.25 a run by estimate. The page shows what each answer cost. The key is
   in the iPhone's keychain, never in the repo. Anthropic requires 30 days of data retention for this model.
@@ -188,9 +190,12 @@ clip from the phone, never from the camera. The log it can share has every messa
 ## Live page
 
 - Opens by itself with **Start session** and covers the app (`LiveView.swift`). **Runs and coach** goes back to the Track page, **Live page** returns.
-- One big sign says what the run detector does: waiting for GPS, not started (with the distance to the start line), ready, run started,
-  finished, or not counted and why. It also says when the car passed the start line the wrong way, beside it, or too slowly.
-- Time, gap to the best run at the same place, speed, last and best time, and a map with the course, cones, walls, both lines and the car.
+- What it shows depends on the moment. **On course:** the gap to the best run at the same place fills the screen, green ahead and red
+  behind, with a bar that is full at 1 s. Smaller: the clock, the predicted time, the best run, speed. GPS, car and Osmo (filming or not) are small lights, and turn into yellow words when something is wrong.
+  Without an earlier run the clock takes the gap's place. **After the finish:** the time, the gap, and the cones hit, for a minute.
+  **Before a run:** a sign says ready, not started (with the distance to the start line), waiting for GPS, or not counted and why, above
+  the time to beat. It also says when the car passed the start line the wrong way, beside it, or too slowly.
+- The map is small on purpose. A tap before a run makes it large, with cones and walls.
 - A run starts when the car crosses the start line at more than 5 mph, or sets off while waiting on the line or up to
   16 ft past it. On Jan 1, 2027 a car on the line rolled over it too slowly and the whole drive was missed.
 - On a short walked course a run may take as little as 5 s (walked length at 45 mph), else at least 15 s.

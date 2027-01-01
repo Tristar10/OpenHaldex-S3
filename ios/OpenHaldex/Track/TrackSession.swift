@@ -485,16 +485,19 @@ final class TrackSession: ObservableObject {
     private var coachClips: [String: VideoCoach.Clip] {
         Dictionary(uniqueKeysWithValues: runs.compactMap { r in video(r).map { (r.id, VideoCoach.Clip(url: $0.url, start: $0.start)) } })
     }
+    private func courseCones(_ r: SavedRun, _ report: CoachReport) -> [VideoCoachRequest.Cone] {
+        VideoCoachRequest.cones(course?.walk, run: r, runs: runs, sections: report.sections ?? [])
+    }
     /// The run as one file for the Claude app. Without a key, on the person's own Claude plan.
     func claudeFile(_ id: String) async -> URL? {
         guard !example, let i = runs.firstIndex(where: { $0.id == id }), let report = await CoachEngine.report(runs: runs, focus: id), report.error == nil,
               i < runs.count, runs[i].id == id else { return nil }
-        return try? await VideoCoach.file(report, run: id, cones: runs[i].cones, clips: coachClips, name: "Run \(i + 1)")
+        return try? await VideoCoach.file(report, run: id, cones: runs[i].cones, course: courseCones(runs[i], report), clips: coachClips, name: "Run \(i + 1)")
     }
     /// Only when asked, or after a new run with a key saved.
     func askClaude(_ id: String) {
         guard asking == nil, !example, let run = runs.first(where: { $0.id == id }), let key = ClaudeKey.value else { return }
-        let all = runs, clips = coachClips
+        let all = runs, clips = coachClips, walk = course?.walk
         asking = id
         askProblem = nil
         Task { [weak self] in
@@ -503,7 +506,7 @@ final class TrackSession: ObservableObject {
                 guard let report = await CoachEngine.report(runs: all, focus: id), report.error == nil else {
                     throw VideoCoachRequest.Failure(text: "This run has too few GPS samples to pick pictures.")
                 }
-                advice = try await VideoCoach.ask(report, run: id, cones: run.cones, clips: clips, key: key)
+                advice = try await VideoCoach.ask(report, run: id, cones: run.cones, course: VideoCoachRequest.cones(walk, run: run, runs: all, sections: report.sections ?? []), clips: clips, key: key)
             } catch let e as VideoCoachRequest.Failure { problem = e.text } catch { problem = error.localizedDescription }
             guard let self else { return }
             self.asking = nil
@@ -611,9 +614,9 @@ final class TrackSession: ObservableObject {
         message = nil
         saveCourse()
     }
-    func setKind(_ m: CourseMark, _ k: ConeKind) {
+    func setSide(_ m: CourseMark, _ s: ConeSide) {
         guard let i = course?.walk?.marks.firstIndex(where: { $0.id == m.id }) else { return }
-        course?.walk?.marks[i].kind = k
+        course?.walk?.marks[i].recorded = s
         saveCourse()
     }
     func setNote(_ m: CourseMark, _ text: String) {

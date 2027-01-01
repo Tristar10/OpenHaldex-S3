@@ -86,9 +86,16 @@ struct SavedRun: Codable, Identifiable {
         return least.flatMap { abs($0) < 15 ? $0 : nil }
     }
 
+    /// Seconds into the run when the car was closest to a spot, if it came by.
+    func passed(_ lat: Double, _ lon: Double) -> Double? {
+        let g = Gate(lat: lat, lon: lon, heading: 0)
+        guard let f = fixes.filter({ $0.time >= start && $0.time <= finish }).min(by: { g.distance($0) < g.distance($1) }), g.distance(f) < 15 else { return nil }
+        return f.time - start
+    }
+
     /// How a run passed one cone of the walk.
     struct ConePass: Equatable {
-        /// The side of the car the cone is on, once the runs show it by more than the GPS error, and until then as recorded.
+        /// The side of the car the cone is on: as recorded, or once the runs show it by more than the GPS error.
         var side: ConeSide?
         /// Metres between the side of the car and the cone.
         var gap: Double?
@@ -107,12 +114,12 @@ struct SavedRun: Codable, Identifiable {
             let all = counted.compactMap { $0.offset(to: m) }
             let mean = all.isEmpty ? 0 : all.reduce(0, +) / Double(all.count)
             func clear(_ off: Double) -> ConeSide? { abs(off) < max(halfCar, 1.5 * walk.accuracy) ? nil : off > 0 ? .right : .left }
-            let side = clear(mean) ?? m.kind?.side, mine = run.offset(to: m).flatMap(clear)
+            let side = m.recorded ?? clear(mean), mine = run.offset(to: m).flatMap(clear)
             func gap(_ r: SavedRun) -> Double? {
                 r.offset(to: m).map { max(0, (side == .right ? $0 : side == .left ? -$0 : abs($0)) - halfCar) }
             }
             return ConePass(side: side, gap: gap(run), best: best.flatMap { $0.id == run.id ? nil : gap($0) },
-                            wrong: m.kind?.side.map { s in mine.map { $0 != s } ?? false } ?? false)
+                            wrong: m.recorded.map { s in mine.map { $0 != s } ?? false } ?? false)
         }
     }
 
