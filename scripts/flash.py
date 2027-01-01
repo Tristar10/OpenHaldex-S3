@@ -142,10 +142,30 @@ def device_score(device: dict[str, str]) -> int:
     return 0
 
 
+# TT-Engine (mqbtelemetryreader) is the same T-2CAN board; never write this firmware to it.
+OTHER_BOARDS = {"E8F60A8DC7AC": "TT-Engine"}
+
+
+def refuse_other_board(pio: Path, port: str) -> str:
+    for device in list_serial_devices(pio, announce=False):
+        if str(device["port"]) == port and board_serial(device) in OTHER_BOARDS:
+            raise FlashError(
+                f"{port} is {OTHER_BOARDS[board_serial(device)]} ({board_serial(device)}), not OpenHaldex. "
+                "Pass --port E8F60A8DC7A0 for the OpenHaldex board."
+            )
+    return port
+
+
 def choose_port(pio: Path, requested: str | None) -> str:
+    return refuse_other_board(pio, _choose_port(pio, requested))
+
+
+def _choose_port(pio: Path, requested: str | None) -> str:
     if requested and "/" not in requested and not requested.upper().startswith("COM"):
         # A serial number: the port name is not stable on the chip's own USB port.
         wanted = requested.replace(":", "").upper()
+        if wanted in OTHER_BOARDS:
+            raise FlashError(f"{requested} is {OTHER_BOARDS[wanted]}, not OpenHaldex.")
         for device in list_serial_devices(pio):
             if board_serial(device) == wanted:
                 return str(device["port"])
@@ -155,7 +175,7 @@ def choose_port(pio: Path, requested: str | None) -> str:
 
     devices = list_serial_devices(pio)
     candidates = [(device_score(device), device) for device in devices]
-    candidates = [(score, device) for score, device in candidates if score > 0]
+    candidates = [(score, device) for score, device in candidates if score > 0 and board_serial(device) not in OTHER_BOARDS]
     if not candidates:
         listed = ", ".join(str(device["port"]) for device in devices) or "none"
         raise FlashError(
