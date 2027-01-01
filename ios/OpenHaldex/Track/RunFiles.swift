@@ -61,8 +61,14 @@ enum RunFiles {
     walk_course_<id>.json  Every position of the course walk.
     log_<time>.txt       A whole session, also when no run started. Times are seconds since 1970, GPS clock.
         G  time, latitude, longitude, speed m/s, heading, accuracy m, satellites, 1 = valid position
-        C  time, packet, values. Packets 1 to 4 come from OpenHaldex (speed, rpm, pedal, lock, steering, brake, gear,
-           ABS, ESP, wheel speeds, temperatures), 5 and 6 from TT-Engine (torque, boost, ignition timing, knock).
+        C  time, packet, values, raw: the packet's bytes. These are the packets RaceChrono gets, with every value in them.
+           FFFF0001  speed km/h, rpm, throttle (accelerator pedal) %, Haldex lock and lockTarget %, mode
+           FFFF0002  steer deg (right +), brake bar, clutchTemp C, gear, abs, esp, eds, reverse (1 = on)
+           FFFF0003  the four wheel speeds, km/h
+           FFFF0004  coolant, oil, intake, gearboxTemp C, oilPressure bar, gearboxTorque Nm (gearbox input)
+           FFFF0005  engine torque Nm, boost bar (vacuum -), manifold mbar, selector (5 P, 6 R, 7 N, 8 D, 9 S)
+           FFFF0006  ignition timing deg, knock retard deg: knock is the worst, knock1 to knock4 each cylinder
+           1 to 4 come from OpenHaldex, 5 and 6 from TT-Engine. A value that always stays 0 may not be sent by the car.
         E  time, what happened: receivers connecting, runs starting, ending or not counted, the Osmo, downloads
 
     Videos are not in here. Share those from the run.

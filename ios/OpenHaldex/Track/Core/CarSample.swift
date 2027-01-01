@@ -4,10 +4,10 @@ import Foundation
 /// (layouts: docs/RACECHRONO_BLE.md and the mqbtelemetryreader README).
 enum CarChannel: String, CaseIterable, Codable {
     case speed, rpm, throttle, lockTarget, lock, mode
-    case steer, brake, clutchTemp, gear, abs, esp
+    case steer, brake, clutchTemp, gear, abs, esp, eds, reverse
     case wheelFL, wheelFR, wheelRL, wheelRR
-    case coolant, oil, intake, gearboxTemp
-    case torque, boost, timing, knock
+    case coolant, oil, intake, gearboxTemp, oilPressure, gearboxTorque
+    case torque, boost, manifold, selector, timing, knock, knock1, knock2, knock3, knock4
 }
 
 struct CarPacket: Equatable {
@@ -15,12 +15,15 @@ struct CarPacket: Equatable {
 
     var pid: UInt32
     var values: [CarChannel: Double]
+    /// As received, for the log.
+    var data: [UInt8]
 
     /// Notification: PID little-endian, then up to 8 data bytes (big-endian values).
     init?(notification d: [UInt8]) {
         guard d.count == 12 else { return nil }
         pid = UInt32(d[0]) | UInt32(d[1]) << 8 | UInt32(d[2]) << 16 | UInt32(d[3]) << 24
         let b = Array(d[4...])
+        data = b
         func u(_ i: Int) -> Double { Double(UInt16(b[i]) << 8 | UInt16(b[i + 1])) }
         func s(_ i: Int) -> Int16 { Int16(bitPattern: UInt16(b[i]) << 8 | UInt16(b[i + 1])) }
         var v: [CarChannel: Double] = [:]
@@ -39,6 +42,8 @@ struct CarPacket: Equatable {
             v[.gear] = Double(b[6])
             v[.abs] = Double(b[7] & 1)
             v[.esp] = Double(b[7] >> 1 & 1)
+            v[.eds] = Double(b[7] >> 2 & 1)
+            v[.reverse] = Double(b[7] >> 3 & 1)
         case 0xFFFF0003:
             v[.wheelFL] = u(0) / 100; v[.wheelFR] = u(2) / 100
             v[.wheelRL] = u(4) / 100; v[.wheelRR] = u(6) / 100
@@ -46,14 +51,21 @@ struct CarPacket: Equatable {
             for (i, c) in [CarChannel.coolant, .oil, .intake, .gearboxTemp].enumerated() where b[i] != 0 {
                 v[c] = Double(b[i]) - 40
             }
+            // Byte 4 is the boost again, in coarser steps and without vacuum.
+            v[.oilPressure] = Double(b[5]) / 10
+            v[.gearboxTorque] = Double(s(6))
         case 0xFFFF0005:
             // Bit 1: the board's own values are fresh. Without it these are zeros.
             guard b[7] & 0x02 != 0 else { break }
             v[.torque] = Double(s(0))
             v[.boost] = Double(s(2)) / 1000
+            v[.manifold] = u(4)
+            v[.selector] = Double(b[7] >> 4)
         case 0xFFFF0006:
             if b[7] & 1 != 0, s(0) != 0x7FFF { v[.timing] = Double(s(0)) / 100 }
-            if b[6] != 0x7F { v[.knock] = Double(Int8(bitPattern: b[6])) / 10 }
+            for (i, c) in [CarChannel.knock1, .knock2, .knock3, .knock4, .knock].enumerated() where b[2 + i] != 0x7F {
+                v[c] = Double(Int8(bitPattern: b[2 + i])) / 10
+            }
         default:
             return nil
         }

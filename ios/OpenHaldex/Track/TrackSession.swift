@@ -304,7 +304,7 @@ final class TrackSession: ObservableObject {
         }
         rawBuffer += String(format: "C,%.3f,%08X", t, p.pid)
         for (c, v) in p.values.sorted(by: { $0.key.rawValue < $1.key.rawValue }) { rawBuffer += ",\(c.rawValue)=\(v)" }
-        rawBuffer += "\n"
+        rawBuffer += ",raw:" + p.data.map { String(format: "%02X", $0) }.joined() + "\n"
     }
 
     private func received(_ f: GPSFix, at arrival: Double) {

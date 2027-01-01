@@ -28,6 +28,8 @@ struct SavedRun: Codable, Identifiable {
     var advice: VideoAdvice?
 
     var time: Double { finish - start }
+    /// What counts: two seconds for every cone hit.
+    var scored: Double { time + 2 * Double(cones) }
 
     /// Where the car stood before it drove to the start line. The clock starts at the line,
     /// so this is not part of the run's time.

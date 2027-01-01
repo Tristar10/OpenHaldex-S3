@@ -90,7 +90,17 @@ final class CarTests: XCTestCase {
         XCTAssertEqual(b.values[.brake], 18)
         XCTAssertNil(b.values[.clutchTemp])
         XCTAssertEqual(b.values[.abs], 1)
-        let c = try XCTUnwrap(CarPacket(notification: bytes("0500FFFF 0138 FD94 0000 00 03")))
+        XCTAssertEqual(b.values[.eds], 0)
+        let d = try XCTUnwrap(CarPacket(notification: bytes("0200FFFF 0000 0000 7FFF 00 0C"))).values
+        XCTAssertEqual([d[.abs], d[.esp], d[.eds], d[.reverse]], [0, 0, 1, 1])
+        let e = try XCTUnwrap(CarPacket(notification: bytes("0400FFFF 82 87 41 00 1E 23 FFEC"))).values
+        XCTAssertEqual([e[.coolant], e[.oil], e[.intake], e[.gearboxTemp], e[.oilPressure], e[.gearboxTorque]], [90, 95, 25, nil, 3.5, -20])
+        let k = try XCTUnwrap(CarPacket(notification: bytes("0600FFFF FE3E 00 F6 7F E2 E2 01"))), kv = k.values
+        XCTAssertEqual([kv[.timing], kv[.knock1], kv[.knock2], kv[.knock3], kv[.knock4], kv[.knock]], [-4.5, 0, -1, nil, -3, -3])
+        XCTAssertEqual(k.data, bytes("FE3E 00 F6 7F E2 E2 01"))
+        let c = try XCTUnwrap(CarPacket(notification: bytes("0500FFFF 0138 FD94 0258 00 83")))
+        XCTAssertEqual(c.values[.manifold], 600)
+        XCTAssertEqual(c.values[.selector], 8)
         XCTAssertEqual(c.values[.torque], 312)
         XCTAssertEqual(try XCTUnwrap(c.values[.boost]), -0.62, accuracy: 1e-9)
         XCTAssertTrue(try XCTUnwrap(CarPacket(notification: bytes("0500FFFF 0000 0000 0000 00 01"))).values.isEmpty)

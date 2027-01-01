@@ -192,6 +192,7 @@ clip from the phone, never from the camera. The log it can share has every messa
 - Opens by itself with **Start session** and covers the app (`LiveView.swift`). **Runs and coach** goes back to the Track page, **Live page** returns.
 - What it shows depends on the moment. **On course:** the gap to the best run at the same place fills the screen, green ahead and red
   behind, with a bar that is full at 1 s. Smaller: the clock, the predicted time, the best run, speed. GPS, car and Osmo (filming or not) are small lights, and turn into yellow words when something is wrong.
+  The best run is the one with the lowest time including 2 s per cone. The gap while driving compares the driving only; after the finish it includes the cones.
   Without an earlier run the clock takes the gap's place. **After the finish:** the time, the gap, and the cones hit, for a minute.
   **Before a run:** a sign says ready, not started (with the distance to the start line), waiting for GPS, or not counted and why, above
   the time to beat. It also says when the car passed the start line the wrong way, beside it, or too slowly.
@@ -214,6 +215,8 @@ top speed, peak g, temperatures, launch, video name. `r<ms>.mp4` is the run's 72
 
 - `log_<time>.txt` has a line per position (`G`), car packet (`C`) and event (`E`): receivers connecting, where the car data comes from,
   why a run started, ended or didn't count, what the Osmo did. The zip has a READ ME with all of this.
+- The app logs every value in the six packets RaceChrono gets (`RaceChronoSetupView.swift` lists them), and `C` lines end with
+  the raw bytes. Only the two coarse copies of the boost (0004 byte 4, 0005 byte 6) have no column of their own.
 - The CSV has RaceChrono's v3 layout, 25 rows a second, with every channel the car sent (`Core/RunTable.swift`). Rows
   before the start line (up to 20 s, so with the launch) and after the finish have no lap number. An empty cell
   means no data at that moment.

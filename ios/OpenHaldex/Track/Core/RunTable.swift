@@ -6,17 +6,21 @@ extension SavedRun {
     private static let columns: [(channel: CarChannel, name: String, unit: String, digits: Int)] = [
         (.throttle, "accelerator_pos", "%", 1), (.brake, "brake_pressure", "bar", 1), (.steer, "steering_angle", "deg", 1),
         (.speed, "vehicle_speed", "km/h", 2), (.rpm, "rpm", "rpm", 0), (.gear, "gear", "", 0),
-        (.abs, "abs_active", "", 0), (.esp, "esp_active", "", 0),
+        (.abs, "abs_active", "", 0), (.esp, "esp_active", "", 0), (.eds, "eds_active", "", 0),
+        (.reverse, "reverse", "", 0), (.selector, "gear_selector", "", 0),
         (.lock, "haldex_lock", "%", 0), (.lockTarget, "haldex_target", "%", 0), (.mode, "haldex_mode", "", 0),
         (.wheelFL, "wheel_speed_fl", "km/h", 2), (.wheelFR, "wheel_speed_fr", "km/h", 2),
         (.wheelRL, "wheel_speed_rl", "km/h", 2), (.wheelRR, "wheel_speed_rr", "km/h", 2),
-        (.torque, "engine_torque", "Nm", 0), (.boost, "boost", "bar", 3), (.timing, "ignition_timing", "deg", 2),
-        (.knock, "knock_retard", "deg", 1),
-        (.coolant, "coolant_temp", "C", 0), (.oil, "engine_oil_temp", "C", 0), (.intake, "intake_temp", "C", 0),
+        (.torque, "engine_torque", "Nm", 0), (.boost, "boost", "bar", 3), (.manifold, "relative_manifold_pressure", "mbar", 0),
+        (.gearboxTorque, "gearbox_input_torque", "Nm", 0), (.timing, "ignition_timing", "deg", 2),
+        (.knock, "knock_retard", "deg", 1), (.knock1, "knock_retard_cyl1", "deg", 1), (.knock2, "knock_retard_cyl2", "deg", 1),
+        (.knock3, "knock_retard_cyl3", "deg", 1), (.knock4, "knock_retard_cyl4", "deg", 1),
+        (.coolant, "coolant_temp", "C", 0), (.oil, "engine_oil_temp", "C", 0), (.oilPressure, "oil_pressure", "bar", 1),
+        (.intake, "intake_temp", "C", 0),
         (.gearboxTemp, "gearbox_temp", "C", 0), (.clutchTemp, "haldex_clutch_temp", "C", 0),
     ]
     /// Values that jump: halfway between 2nd and 3rd gear means nothing.
-    private static let steps: Set<CarChannel> = [.gear, .mode, .abs, .esp]
+    private static let steps: Set<CarChannel> = [.gear, .mode, .abs, .esp, .eds, .reverse, .selector]
 
     /// Values at the times `q`, nil where no sample is near.
     static func sampled(_ q: [Double], _ x: [Double], _ y: [Double], hold: Bool = false, hole: Double) -> [Double?] {
@@ -102,7 +106,7 @@ enum RunTable {
         f.dateFormat = "HH:mm:ss"
         let at = Date(timeIntervalSince1970: r.start), s = r.staging
         let inside = r.fixes.filter { $0.time >= r.start && $0.time <= r.finish }.count
-        return [r.id + ".csv", r.day, f.string(from: at), text(r.courseId), n(r.time, 3), String(r.cones), n(r.time + 2 * Double(r.cones), 3),
+        return [r.id + ".csv", r.day, f.string(from: at), text(r.courseId), n(r.time, 3), String(r.cones), n(r.scored, 3),
                 r.skip ? "yes" : "no", n((m.v.max() ?? 0) * 2.23694, 1), n(peak(m.ay.map(abs)), 2), n(peak(m.ax.map { -$0 }), 2), n(peak(m.ax), 2),
                 n(most(.brake), 1), n(most(.rpm), 0), n(most(.boost), 2), n(most(.coolant), 0), n(most(.oil), 0), n(most(.gearboxTemp), 0),
                 n(s?.seconds, 2), n(s?.heldRPM, 0), text(r.gpsName), n(Double(inside) / max(r.time, 0.1), 0), r.clip == nil ? "" : r.id + ".mp4"]

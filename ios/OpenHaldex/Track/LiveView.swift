@@ -8,7 +8,10 @@ final class LiveFeed: ObservableObject {
     @Published private(set) var map: LiveMap?
     /// Playing the example instead of a session.
     @Published private(set) var demo = false
-    private(set) var best: Double?, newest: Double?, count = 0
+    /// The run to beat counts its cones; `pace` is its bare time, which the gap is measured against.
+    private(set) var best: Double?, pace: Double?, newest: Double?, count = 0
+    /// The newest run's result against the best one before it, cones included.
+    private(set) var change: Double?
     private var live = LiveRun()
     private var sent = 0.0
     private var heard = Date()
@@ -23,9 +26,12 @@ final class LiveFeed: ObservableObject {
     }
     /// After a run, a new course or a moved line.
     func show(_ course: Course?, runs: [SavedRun]) {
-        let best = runs.filter { !$0.skip }.min { $0.time < $1.time }
+        let best = runs.filter { !$0.skip }.min { $0.scored < $1.scored }
         live.against(best)
-        self.best = best?.time
+        self.best = best?.scored
+        pace = best?.time
+        let before = runs.dropLast().filter { !$0.skip }.map(\.scored).min()
+        change = runs.last.flatMap { r in before.map { r.scored - $0 } }
         newest = runs.last?.time
         count = runs.count
         let m = LiveMap(course, run: best ?? runs.last)
@@ -40,7 +46,7 @@ final class LiveFeed: ObservableObject {
         guard e != nil || f.time - sent >= 0.095 || f.time < sent || !Self.same(was, live.phase) else { return }
         sent = f.time
         // A session gets this when the run is saved.
-        if demo, live.phase == .finished { newest = live.time; count = 2; best = min(best ?? live.time, live.time) }
+        if demo, live.phase == .finished { newest = live.time; count = 2; change = live.gap; best = min(best ?? live.time, live.time) }
         now = live
     }
     func result(_ r: SavedRun) { live.result(r); now = live }
@@ -139,9 +145,9 @@ struct LiveView: View {
 
     private func runTall(_ s: CGSize) -> some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top) { runLine; Spacer(); map.frame(width: 104, height: 104) }
+            HStack(alignment: .top) { runLine; Spacer(); map.frame(width: 104, height: 104) }.frame(height: 128, alignment: .top)
             Spacer(minLength: 0)
-            hero(min(s.width * 0.56, s.height * 0.34))
+            hero(min(s.width * 0.45, s.height * 0.34))
             Spacer(minLength: 0)
             if now.gap != nil { plainClock(min(s.width * 0.2, 84)) }
             Spacer(minLength: 12)
@@ -182,7 +188,8 @@ struct LiveView: View {
     /// Within what the GPS can tell it is neither.
     private func tint(_ g: Double) -> Color { abs(g) < 0.05 ? .white : g < 0 ? Self.ahead : Self.behind }
     private func big(_ t: String, _ size: CGFloat) -> some View {
-        Text(t).font(.system(size: size, weight: .heavy, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.3).frame(maxWidth: .infinity)
+        Text(t).font(.system(size: size, weight: .heavy, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.3)
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).frame(height: size)  // the height stays when the digits shrink
     }
     private func plainClock(_ size: CGFloat) -> some View { big(clock(now.time, 1), size) }
 
@@ -213,12 +220,12 @@ struct LiveView: View {
         }
     }
     private func warning(_ t: String) -> some View {
-        Label(t, systemImage: "exclamationmark.triangle.fill").font(.callout.bold()).foregroundStyle(.yellow).lineLimit(1)
+        Label(t, systemImage: "exclamationmark.triangle.fill").font(.title3.bold()).foregroundStyle(.yellow).lineLimit(1)
     }
     private var runNumbers: some View {
         HStack(spacing: 8) { small("Predicted", predicted); small("Best run", seconds(feed.best)); small("mph", speed) }
     }
-    private var predicted: String { now.gap.flatMap { g in feed.best.map { clock($0 + g, 1) } } ?? "-" }
+    private var predicted: String { now.gap.flatMap { g in feed.pace.map { clock($0 + g, 1) } } ?? "-" }
     private var speed: String { now.fix.map { TrackView.mph($0.speed) } ?? "-" }
     private func seconds(_ t: Double?) -> String { t.map { clock($0, 2) } ?? "-" }
 
@@ -247,7 +254,7 @@ struct LiveView: View {
     private func doneWide(_ s: CGSize) -> some View {
         HStack(spacing: 16) {
             VStack(spacing: 8) { HStack { finished; Spacer() }; Spacer(minLength: 0); result(s.height * 0.32); Spacer(minLength: 0) }
-                .frame(width: s.width * 0.6)
+                .frame(width: s.width * 0.54)
             VStack(spacing: 10) { small("Best run", seconds(feed.best)); cones; Spacer(minLength: 0); buttons }
         }
     }
@@ -270,7 +277,7 @@ struct LiveView: View {
     private func result(_ size: CGFloat) -> some View {
         VStack(spacing: 0) {
             big(clock(now.time, 3), size)
-            if let g = now.gap {
+            if let g = feed.demo || saved ? feed.change : now.gap {
                 big(String(format: "%+.3f", g), size * 0.72).foregroundStyle(g < 0 ? Self.ahead : Self.behind)
                 Text(g < 0 ? "NEW BEST RUN" : "behind your best run").font(.headline).foregroundStyle(.white.opacity(0.8))
             }
@@ -281,7 +288,7 @@ struct LiveView: View {
         if !feed.demo, saved, let r = session.runs.last {
             HStack(spacing: 14) {
                 Button { session.setCones(r.id, r.cones - 1) } label: { Image(systemName: "minus").frame(width: 44, height: 34) }.disabled(r.cones == 0).accessibilityLabel("One cone less")
-                Text(r.cones == 0 ? "No cones hit" : "\(r.cones) \(r.cones == 1 ? "cone" : "cones"), \(clock(r.time + 2 * Double(r.cones), 3))").font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                Text(r.cones == 0 ? "No cones hit" : "\(r.cones) \(r.cones == 1 ? "cone" : "cones"), \(clock(r.scored, 3))").font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 Button { session.setCones(r.id, r.cones + 1) } label: { Image(systemName: "plus").frame(width: 44, height: 34) }.accessibilityLabel("One more cone")
             }
             .buttonStyle(.bordered).tint(.orange)
@@ -384,7 +391,7 @@ struct LiveView: View {
             if feed.demo {
                 receiver("Example", "no real data", nil, .yellow)
             } else {
-                receiver("GPS", gpsText, gps.battery.map { "Dragy \($0)%" }, gpsGood ? .green : .yellow)
+                receiver("GPS", gpsText, gps.battery.map { "\($0)%" }, gpsGood ? .green : .yellow)
                 receiver("Car", session.haldexData ? "OK" : session.carRate > 0 ? "No OpenHaldex" : session.carConnected ? "No data" : "Not connected", nil, session.haldexData ? .green : .yellow)
                 receiver("Osmo", osmoText, camera.status.map { "\($0.battery)%" }, osmoColor)
             }
@@ -456,7 +463,7 @@ struct LiveView: View {
                 Button { askEnd = true } label: { Label("End session", systemImage: "stop.fill").frame(maxWidth: .infinity).padding(.vertical, 6) }
             }
         }
-        .font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.8)
+        .font(.callout.bold()).lineLimit(1).minimumScaleFactor(0.7)
         .buttonStyle(.bordered).tint(.white)
     }
 }
