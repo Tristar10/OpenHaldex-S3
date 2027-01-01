@@ -25,7 +25,6 @@ constexpr uint16_t kStandingKmh = 1;
 constexpr uint16_t kEngineRpm = 400;
 constexpr uint32_t kMovingMs = 3000;     // this long before switching
 constexpr uint32_t kStandingMs = 20000;
-constexpr uint32_t kLinkDownMs = 30000;  // cockpit link down this long -> Bluetooth on
 constexpr uint8_t kLeaseMaxS = 30;
 constexpr uint32_t kCanStaleMs = 2000;   // no chassis frames: the speed is worthless
 
@@ -54,7 +53,7 @@ void bleDriveLease(uint8_t seconds) {
 void bleDriveTick() {
 #if OH_BLE_SILENT_DRIVING
   if (g_lease_len_ms != 0 && bleDriveLeaseLeft() == 0) g_lease_len_ms = 0;  // never comes back on clock rollover
-  static uint32_t last_ms = 0, moving_since = 0, standing_since = 0, link_seen = 0;
+  static uint32_t last_ms = 0, moving_since = 0, standing_since = 0;
   const uint32_t now = millis();
   if (now - last_ms < kCheckMs) return;
   last_ms = now;
@@ -68,9 +67,8 @@ void bleDriveTick() {
   if (kmh > kStandingKmh || engine) standing_since = 0;
   else if (standing_since == 0) standing_since = now | 1;
 
-  MmiLinkStats mm;
+  MmiLinkStats mm;  // only for the log line: the cockpit link no longer decides
   mmiLinkGetStats(mm);
-  if (mm.linked) link_seen = now;
 
   // The radio test owns the Bluetooth state while it runs and leaves it on.
   if (radioTestStep() != 0) {
@@ -80,10 +78,12 @@ void bleDriveTick() {
 
   const bool moving = moving_since != 0 && (int32_t)(now - moving_since) >= (int32_t)kMovingMs;
   const bool standing = standing_since != 0 && (int32_t)(now - standing_since) >= (int32_t)kStandingMs;
-  const bool link_gone = now - link_seen >= kLinkDownMs;
   bool want = g_silent;
-  if (standing || link_gone || g_lease_len_ms != 0) want = false;
-  else if (moving && mm.linked) want = true;
+  // On only on request (the app's lease through TT-Engine) or standing with
+  // the engine off; the cockpit link plays no part. If TT-Engine is down,
+  // switch the engine off to reach this board.
+  if (standing || g_lease_len_ms != 0) want = false;
+  else if (moving) want = true;
   if (want == g_silent) return;
 
   static uint32_t retry_ms = 0;

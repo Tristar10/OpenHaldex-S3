@@ -64,7 +64,10 @@ The car started moving partway through; A6 still matched A1. No drops in any
 step, so this says nothing about the 4-5 s stalls.
 
 Since v1.1.61 Bluetooth is silent while driving
-(`src/functions/telemetry/ble_drive.cpp`): off after 3 s at 5 km/h or more with
-the cockpit link up; on after 20 s standing at idle (below 1300 rpm), without
-chassis CAN, or once the link has been down for 30 s. The board log (tag
+(`src/functions/telemetry/ble_drive.cpp`). Since v1.1.67: off after 3 s with
+the engine running or at 5 km/h or more; on only while the app's lease runs
+(through TT-Engine), after 20 s standing with the engine off, or without
+chassis CAN. The cockpit link plays no part (until v1.1.66 a link down for 30 s
+turned it on, and it only went silent with the link up). If TT-Engine fails,
+switch the engine off to reach OpenHaldex. The board log (tag
 `bledrive`) has each change with its uptime, the same clock as channel 60.

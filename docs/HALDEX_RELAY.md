@@ -73,7 +73,10 @@ switch its Bluetooth on for a while; it cannot change a Haldex setting.
   while open and the phone is unlocked. Home does not: it shows relayed values,
   and a tap on a mode or preset wakes OpenHaldex, sends it, and lets go.
 - Fallback without TT-Engine: OpenHaldex turns Bluetooth on by itself after 20 s
-  standing with the engine off (until v1.1.62: at idle).
+  standing with the engine off (until v1.1.62: at idle). Nothing else turns it
+  on: since v1.1.67 the cockpit link no longer does (until v1.1.66 a link down
+  for 30 s turned it on with the engine running). If TT-Engine fails, switch
+  the engine off to reach OpenHaldex.
 
 ## Decisions and reasons
 
@@ -93,6 +96,7 @@ switch its Bluetooth on for a while; it cannot change a Haldex setting.
 | Silent only on the move, or whenever the engine runs? | Whenever it runs (v1.1.63) | Drive of 2026-12-17: OpenHaldex's radio jammed three times (one 37 s cockpit outage), each time with Bluetooth on next to ESP-NOW and the cockpit link, none in about 9 min with it silent. Too few to prove the cause, but parked silence costs nothing because the app can wake Bluetooth through TT-Engine. |
 | How long to wait after a jam before restarting the radio? | 8 s instead of 30 s (v1.1.63) | Rejoining did not cure the jam that was seen through to the end; the restart did within about 2 s. Each jam costs about 9 KB of internal RAM for good (36, 27, 17 KB), still unsolved. |
 | Free internal RAM for the radio? | Yes, v1.1.64 and v1.1.65 | CAN viewer history to PSRAM (15 KB), chip's own USB port instead of TinyUSB (22 KB), NimBLE host buffers really in PSRAM (the setting had been overridden by the framework, see `include/oh_sdkconfig.h`). Margin for recovering from a jam; not shown to prevent one. |
+| Should a lost cockpit link wake Bluetooth? | No (v1.1.67) | Agreed by the user on 2027-01-01 via TT-Engine's chat: Bluetooth wakes only on request. With the link down for 30 s it came on while driving, and without the link it never went silent. Cost: if TT-Engine fails, the engine must be off to reach OpenHaldex. |
 | Encrypt OHC1? | No | The worst a stranger in radio range can do is keep Bluetooth on. Settings still need the paired link. |
 
 ## Known limits
