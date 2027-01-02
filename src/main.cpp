@@ -808,8 +808,9 @@ static void memWatchTick() {
     last_log = now;
   }
 
-  const bool can_ok = lastCANChassisTick != 0 && (int32_t)(now - (uint32_t)lastCANChassisTick) < 2000;
-  const bool parked = !can_ok || (received_vehicle_speed == 0 && received_vehicle_rpm < 400);
+  // Last known speed and rpm, also when chassis CAN has gone quiet: losing CAN
+  // on the move must not count as parked.
+  const bool parked = received_vehicle_speed == 0 && received_vehicle_rpm < 400;
   if (free_b >= kLowBytes) {
     low_since = 0;
     warned_moving = false;
