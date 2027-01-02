@@ -119,8 +119,9 @@ void bootHistoryInit() {
 
   Serial.printf("[boot] #%lu reset reason: %s", (unsigned long)g_boot_count, reasonName(reason));
   if (crumb_ok) {
-    Serial.printf(" (previous boot ran %lu s, min heap %lu, flags 0x%02x)", (unsigned long)g_crumb.uptime_s,
-                  (unsigned long)g_crumb.min_heap, g_crumb.flags);
+    Serial.printf(" (previous boot ran %lu s, min heap %lu, last free %lu, flags 0x%02x)",
+                  (unsigned long)g_crumb.uptime_s, (unsigned long)g_crumb.min_heap,
+                  (unsigned long)g_crumb.free_heap, g_crumb.flags);
   }
   Serial.println();
 
@@ -144,10 +145,11 @@ void bootHistoryTick() {
   if (!logged) {
     logged = true;
     const Entry& e = g_ring[0];
-    if (isCrash(e.reason)) {
-      filelogLogError("boot", String("Reset by ") + reasonName(e.reason) + " after " + String(e.prev_uptime_s) +
-                                  " s (min heap " + String(e.prev_min_heap) + ", flags " + String(e.flags) + ")");
-    }
+    const String what = String("Reset by ") + reasonName(e.reason) + " after " + String(e.prev_uptime_s) +
+                        " s (min heap " + String(e.prev_min_heap) + ", last free " + String(e.prev_free_heap) +
+                        ", flags " + String(e.flags) + ")";
+    if (isCrash(e.reason)) filelogLogError("boot", what);
+    else filelogLogInfo("boot", what);  // also USB and power resets: the memory figures matter
   }
 
   const uint32_t free_heap = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);

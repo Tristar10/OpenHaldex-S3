@@ -778,7 +778,58 @@ static void memDiagTick() {
 }
 #endif
 
+// Free internal RAM into the stored log (More > Logs), and a parked restart as
+// a safety net. On 2027-01-01 a 33 min run ended with 8 KB free and Wi-Fi and
+// the cockpit link down for good; a restart cured it. v1.1.65/66 drives had
+// stayed at ~101 KB, so this is to catch what used it up.
+static void memWatchTick() {
+  constexpr uint32_t kEveryMs = 60000;
+  constexpr uint32_t kDropBytes = 4096;   // log at once when it falls this much
+  constexpr uint32_t kLowBytes = 30000;   // below this ...
+  constexpr uint32_t kLowMs = 30000;      // ... for this long while parked: restart
+  static uint32_t last_check = 0, last_log = 0, logged_free = 0, low_since = 0;
+  static bool warned_moving = false;
+  const uint32_t now = millis();
+  if (now - last_check < 1000) return;
+  last_check = now;
+
+  const uint32_t free_b = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  const bool drop = logged_free != 0 && free_b + kDropBytes <= logged_free;
+  if (drop || logged_free == 0 || now - last_log >= kEveryMs) {
+    MmiLinkStats mm;
+    mmiLinkGetStats(mm);
+    LOG_INFO("mem", "%sfree=%u largest=%u min=%u wifi=%d mmi=%d ble=%d stall_rec=%lu radio_restarts=%lu",
+             drop ? "DROP " : "", (unsigned)free_b,
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             WiFi.status() == WL_CONNECTED ? 1 : 0, mm.linked ? 1 : 0, racechronoBleConnections(),
+             (unsigned long)g_tx_stall_recoveries, (unsigned long)g_radio_restarts);
+    logged_free = free_b;
+    last_log = now;
+  }
+
+  const bool can_ok = lastCANChassisTick != 0 && (int32_t)(now - (uint32_t)lastCANChassisTick) < 2000;
+  const bool parked = !can_ok || (received_vehicle_speed == 0 && received_vehicle_rpm < 400);
+  if (free_b >= kLowBytes) {
+    low_since = 0;
+    warned_moving = false;
+    return;
+  }
+  if (!parked) {
+    low_since = 0;
+    if (!warned_moving) LOG_WARN("mem", "only %u bytes free while driving; restart waits until parked", (unsigned)free_b);
+    warned_moving = true;
+    return;
+  }
+  if (low_since == 0) low_since = now | 1;
+  if (now - low_since < kLowMs) return;
+  LOG_WARN("mem", "only %u bytes free for 30 s while parked: restarting", (unsigned)free_b);
+  delay(200);
+  ESP.restart();
+}
+
 void loop() {
+  memWatchTick();
 #if OH_MEM_DIAG
   memDiagTick();
 #endif
